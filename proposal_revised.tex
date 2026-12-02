@@ -1,0 +1,249 @@
+\documentclass{article}
+
+% NeurIPS 2026 preprint style, retaining the named project team.
+\usepackage[preprint]{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{float}
+\usepackage{flafter} % Figures follow their first discussion.
+\usepackage{placeins}
+\usepackage{courier} % Use scalable monospaced text.
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\title{Sparse Latent Dynamics for Financial Forecasting under Market Shifts}
+
+\author{%
+  Zhijie Jiang \\ \texttt{jian1223} \And
+  Boyu Song \\ \texttt{songboy3} \And
+  Shuo Liu \\ \texttt{liushu70} \And
+  Yanming Zhao \\ \texttt{zhaoy439}
+}
+
+
+\begin{document}
+\maketitle
+\raggedbottom
+
+\begin{abstract}
+Financial returns are noisy and nonstationary, making it difficult for sequence models to generalize across market conditions. We propose to test whether sparse latent dynamics improve next-day return forecasting for exchange-traded funds (ETFs) relative to a standard gated recurrent unit (GRU), a recurrent neural network for sequential data. A GRU encodes a fixed historical window into a low-dimensional state; a learned state transition is regularized using a small polynomial library and a sparsity penalty. We will compare a direct GRU, a dense latent-transition model, and a sparse latent-transition model using chronological out-of-sample evaluation on four liquid ETFs. Performance will be assessed with forecast errors and regime-stratified diagnostics. We will also examine whether discovered terms remain stable when the encoder is held fixed. The primary contribution is a controlled evaluation of a dynamical inductive bias, not a claim to discover universal financial laws. Regime-conditioned transitions and more elaborate rolling retraining are optional extensions.
+\end{abstract}
+
+\section{Introduction}
+Financial return predictability can change as volatility, monetary conditions, and cross-asset relationships evolve. Recurrent neural networks can learn nonlinear patterns from sequential observations, but may overfit historical relationships. We use a gated recurrent unit (GRU) to summarize recent market history in a compact latent state. Sparse identification of nonlinear dynamics (SINDy), a method for fitting state evolution with sparse combinations of candidate functions, offers a complementary structural assumption: a low-dimensional state transition may be approximated by a small number of terms \citep{brunton2016}.
+
+Our question is: \emph{Does a sparse latent-state transition improve out-of-sample financial forecasting relative to an otherwise comparable GRU, particularly during volatile market periods?} We do not assume that prices obey a deterministic ordinary differential equation. Instead, we test whether a parsimonious approximate transition is a useful predictive inductive bias.
+
+\paragraph{Input and output.}
+For trading day $t$, the model receives a historical feature window and predicts a vector of next-day returns:
+\begin{equation}
+X_t=[x_{t-L+1},\ldots,x_t]\in\mathbb{R}^{L\times d_x}
+\quad\longmapsto\quad
+\hat y_{t+1}\in\mathbb{R}^{N}.
+\label{eq:task}
+\end{equation}
+Here $x_t$ contains $d_x$ features observed by the close of day $t$, $L=40$ is the initial lookback length, and $N=4$ is the number of exchange-traded funds (ETFs). Each output component predicts one fund's next-day close-to-close log return. The forecast is made after the close on day $t$; features unavailable at that time are excluded.
+
+\paragraph{Planned contributions.}
+We will establish a reproducible chronological evaluation of GRU forecasting on a small multi-asset panel. We will compare a direct GRU, a dense latent-transition model, and a sparse latent-transition model under the same input and encoder configuration. We will also analyze forecast errors in calm and stressed markets and assess sparse-term stability using a frozen encoder to hold the latent coordinates fixed.
+
+\section{Background and Related Work}
+\paragraph{Financial sequence models.}
+\citet{fischer2018} evaluate long short-term memory (LSTM) networks, a recurrent architecture designed to capture temporal dependencies, for financial prediction. Their work motivates recurrent encoders for historical return sequences. Our study uses a GRU and emphasizes controlled comparisons rather than a more complex predictive architecture.
+
+\paragraph{Sparse dynamics discovery.}
+SINDy \citep{brunton2016} represents state changes using a sparse combination of candidate nonlinear terms. \citet{champion2019} jointly learn latent coordinates and governing equations with an autoencoder. Sparse identification of nonlinear dynamics with shallow recurrent decoder networks (SINDy-SHRED) \citep{gao2026sindyshred} combines recurrent representations with sparse latent dynamics for sensing and model identification. Thus, combining recurrent learning and SINDy is \emph{not} claimed as a new general method; we examine its usefulness for nonstationary financial prediction.
+
+\paragraph{Nonstationarity and alternative dynamics.}
+\citet{wang2026} study return prediction under shifting market regimes. \citet{nguyen2024} investigate neural ordinary differential equations (neural ODEs), which parameterize continuous-time state evolution with a neural network, for stock forecasting. Our core method instead uses a one-day discrete transition and does not require a numerical differential-equation solver. We focus on whether sparsity provides benefits beyond adding a transition layer.
+
+\section{Data}
+\paragraph{Source and coverage.}
+We downloaded daily adjusted closing prices and trading volumes for four ETFs, identified by the trading symbols SPY, QQQ, TLT, and GLD, from Yahoo Finance using \texttt{yfinance} with automatic price adjustment enabled. The funds provide exposure to United States large-cap equities, Nasdaq-100 equities, long-term United States Treasury bonds, and gold, respectively. Prices span January 4, 2010 to December 31, 2025. Computing daily log returns yields 4,023 observations from January 5, 2010 onward. The downloaded closing-price panel has no missing values across the four ETFs. Figure~\ref{fig:growth} compares their cumulative performance by showing the value of an initial \$1 investment in each ETF.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figs/fig1_prices_splits.png}
+  \caption{Value over time of \$1 invested in each ETF at the start of 2010, plotted on a logarithmic vertical axis. The unshaded region (2010--2019) is the training period; light-gray and darker-gray backgrounds identify the validation and test periods. The curves show cumulative performance, whereas our prediction targets are daily log returns.}
+  \label{fig:growth}
+\end{figure}
+
+\paragraph{Inputs and prediction targets.}
+For asset $i$, let $P_t^{(i)}$ denote the adjusted closing price on day $t$. The next-day target is
+\begin{equation}
+r_{t+1}^{(i)}=\log\!\left(\frac{P_{t+1}^{(i)}}{P_t^{(i)}}\right),
+\qquad
+y_{t+1}=\bigl[r_{t+1}^{(1)},\ldots,r_{t+1}^{(4)}\bigr]^{\mathsf T}.
+\label{eq:target}
+\end{equation}
+Each input will contain 40 consecutive trading days of features available by the close of day $t$; the output will contain the four next-day log returns. Candidate features include historical returns, trailing volatility, momentum, and relative trading volume. Feature definitions and lookback lengths will be selected using training and validation data before evaluating the test set.
+
+\paragraph{Preprocessing and chronological splits.}
+We use 2010--2019 as the training set, 2020--2021 as the validation set for hyperparameter tuning, and 2022--2025 as the held-out test set. These periods contain 2,515, 505, and 1,003 daily return observations, respectively, before constructing model inputs.
+
+Samples with insufficient historical data for feature construction will be dropped. All fitted preprocessing quantities, including scaling parameters and any clipping thresholds, will be estimated from training data only. To handle input windows that cross a split boundary, we assign each sample to the split of the day it predicts. This means a validation or test input can still look back at days from the previous split, since those days would already be known at prediction time.
+
+We will report the final number of usable samples after feature construction. The figures describe the full historical panel; they are not used to fit or tune models. Test-set errors will be examined only after model and hyperparameter choices have been finalized.
+
+\paragraph{Volatility and evaluation regimes.}
+We distinguish calm and stressed markets using SPY's trailing 20-day return volatility, annualized by multiplying the daily standard deviation by $\sqrt{252}$. The factor 252 approximates the number of trading days in a United States market year; the square-root scaling is a conventional approximation under independent daily returns. Figure~\ref{fig:volatility} shows this measure and the training-period stress threshold.
+
+The threshold is 17.4\%, the 80th percentile of annualized volatility during training. Days above the threshold are labeled stressed; all other eligible days are labeled calm. The first 19 return observations remain unlabeled because a complete 20-day history is unavailable. These labels group forecast errors during evaluation; they do not define separate training sets. Each forecast for day $t+1$ is labeled using the volatility observed on day $t$, when the forecast is made.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figs/fig2_spy_vol_stress.png}
+  \caption{SPY trailing 20-day volatility (annualized). The dashed line marks the stress threshold of 17.4\%, set at the 80th percentile of the training period; shaded dates exceed this threshold.}
+  \label{fig:volatility}
+\end{figure}
+
+\paragraph{Temporal dependence and modeling motivation.}
+Figure~\ref{fig:acf} compares the autocorrelation function (ACF) of SPY returns with that of absolute returns. At a given lag, return autocorrelation measures linear dependence between signed returns, while absolute-return autocorrelation measures persistence in the magnitude of market movements.
+
+At a one-day lag, return autocorrelation is approximately $-0.10$, indicating weak negative linear dependence. Absolute-return autocorrelation is approximately $0.31$ and remains positive over the 30 lags shown. This pattern is consistent with volatility clustering: large movements tend to be followed by large movements, regardless of direction. It motivates a sequence encoder that can summarize persistent market conditions, but does not by itself establish that return direction is predictable. Our experiments will test whether the resulting latent transition is sparse and whether this constraint improves forecasting relative to the direct-GRU and dense-transition baselines.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figs/fig4_spy_acf.png}
+  \caption{Autocorrelations of SPY daily log returns (blue) and absolute log returns (orange) at lags of 1 to 30 trading days. Each bar is computed from all pairs of days that are that many trading days apart, using the full 2010--2025 sample.}
+  \label{fig:acf}
+\end{figure}
+
+\FloatBarrier % Keep all exploratory figures with the Data section.
+\section{Model Architecture}
+\paragraph{Shared GRU encoder.}
+A one-layer GRU with 64 hidden units summarizes each historical input window. A linear projection maps its final hidden state to a four-dimensional latent state:
+\begin{equation}
+z_t=E_\theta(X_t)\in\mathbb{R}^{m},\qquad m=4.
+\label{eq:encoder}
+\end{equation}
+Here $E_\theta$ denotes the GRU and projection together, with trainable parameters $\theta$. All learned models use the same features and encoder configuration; their encoder weights are trained separately unless explicitly frozen for the stability analysis.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{model_architecture_clean.png}
+    \caption{Architecture of the sparse latent-transition GRU. A one-layer GRU with 64 hidden units and a linear projection encodes a 40-day historical feature window into a four-dimensional latent state. A residual sparse transition predicts the next latent state using 15 constant, linear, and quadratic candidate terms, with coefficient matrix $\Xi\in\mathbb{R}^{15\times4}$. The forecast head maps this predicted state to next-day log returns for SPY, QQQ, TLT, and GLD. Solid arrows denote the forward prediction path; dashed arrows denote training-only supervision. The next window is encoded using shared parameters to construct the dynamics-consistency target. Training combines return MSE, dynamics consistency, an $\ell_1$ coefficient penalty, and optional lightweight reconstruction. Future observations are used only as training targets; inference requires only $X_t$. The direct-GRU baseline predicts from $z_t$, while the dense-transition baseline replaces $\Theta(z_t)\Xi$ with a small MLP $F_\phi(z_t)$.}
+    \label{fig:architecture}
+\end{figure}
+
+\paragraph{Three principal models for comparison.}
+We compare a direct GRU, a dense-transition GRU, and a sparse-transition GRU. The direct GRU is the baseline without an explicit latent transition. Its forecast head $h_\psi$, with parameters $\psi$, maps the current latent state directly to the next-day return prediction:
+\begin{equation}
+\hat y_{t+1}=h_\psi(z_t).
+\label{eq:direct}
+\end{equation}
+The dense-transition GRU first predicts the next latent state using a small multilayer perceptron (MLP), a feedforward neural network denoted by $F_\phi$:
+\begin{equation}
+\hat z_{t+1}=z_t+F_\phi(z_t),\qquad
+\hat y_{t+1}=h_\psi(\hat z_{t+1}).
+\label{eq:dense}
+\end{equation}
+The sparse-transition GRU replaces the MLP with a SINDy-inspired polynomial transition:
+\begin{equation}
+\hat z_{t+1}=z_t+\Theta(z_t)\Xi,\qquad
+\hat y_{t+1}=h_\psi(\hat z_{t+1}).
+\label{eq:sparse}
+\end{equation}
+The row vector $\Theta(z_t)$ contains a constant, four linear terms, and ten distinct quadratic monomials, for 15 candidates in total. The trainable matrix $\Xi\in\mathbb{R}^{15\times4}$ weights their contributions to each latent-state increment. All three models predict the same next-day returns; the comparison isolates the role of an explicit transition and its sparsity constraint.
+
+\paragraph{Objective and identifiability.}
+The sparse model combines prediction, dynamics consistency, sparsity, and optional reconstruction:
+\begin{equation}
+\mathcal L=\mathcal L_{\rm pred}
++\lambda_d\mathcal L_{\rm dyn}
++\lambda_s\|\Xi\|_1
++\lambda_r\mathcal L_{\rm rec},
+\label{eq:loss}
+\end{equation}
+where the per-sample prediction and dynamics losses are
+\begin{equation}
+\mathcal L_{\rm pred}=\frac{1}{N}\|y_{t+1}-\hat y_{t+1}\|_2^2,
+\qquad
+\mathcal L_{\rm dyn}=\|E_\theta(X_{t+1})-\hat z_{t+1}\|_2^2.
+\label{eq:components}
+\end{equation}
+Losses are averaged over training samples. The prediction term is mean squared error (MSE) across the four returns. The dynamics term encourages the predicted latent state to match the encoding of the next observed window. That window supplies training supervision only; inference uses $X_t$ alone. Training losses use only targets within the training period.
+
+The entrywise $\ell_1$ norm $\|\Xi\|_1$ encourages sparse transition coefficients. The nonnegative weights $\lambda_d$, $\lambda_s$, and $\lambda_r$ control the relative strengths of dynamics consistency, sparsity, and reconstruction. The optional loss $\mathcal L_{\rm rec}$ uses a lightweight decoder to reconstruct the observed input from $z_t$ and discourage uninformative latent states; $\lambda_r=0$ when reconstruction is omitted. The dense-transition baseline uses the corresponding dynamics-consistency term without the coefficient sparsity penalty. Any reconstruction control will be applied consistently across the learned models.
+
+Jointly learned latent coordinates are not unique, so coefficients from independently trained encoders cannot be compared directly. For sparse-term stability tests, we will freeze a common encoder and fit or evaluate transitions in that fixed coordinate system.
+
+\paragraph{Implementation.}
+We will implement the models in PyTorch and use adaptive moment estimation with decoupled weight decay (AdamW), an adaptive gradient optimizer. Training will use early stopping on validation MSE and a small validation-selected grid of $\lambda_d$ and $\lambda_s$. Initial settings are a 40-day window, 64 GRU hidden units, latent dimension four, and batch size 64; these may be adjusted using validation data. Neural ODEs and regime-specific coefficient mixtures are not required for the core project and would be attempted only with sufficient time.
+
+\FloatBarrier
+\section{Proposed Evaluation}
+\paragraph{Baselines.}
+We will report a zero-return predictor as a simple financial benchmark and compare three learned models: direct GRU, GRU with a dense latent transition, and GRU with a sparse latent transition. A generic weight-decay control will be included if resources permit.
+
+\paragraph{Primary metrics.}
+The main metrics are next-day return MSE, mean absolute error (MAE), and directional accuracy, the fraction of forecasts whose signs match the observed returns. We will also report errors separately for predeclared calmer and stressed periods. All models will use identical chronological splits and feature availability assumptions.
+
+\paragraph{Dynamics diagnostics.}
+We will report the number of retained polynomial terms, one-step latent transition error, and whether active terms are stable across time blocks when using a frozen encoder. Because sparsity alone does not establish economic interpretability, we will describe discovered terms as model-dependent relationships rather than governing laws.
+
+\paragraph{Reproducibility and optional extensions.}
+We plan to run three seeds for the main models and report means and variability. If the core experiments finish early, we may add one rolling-origin refit, a transaction-cost-aware illustrative backtest, or regime-conditioned transition coefficients. These are explicitly secondary and will not be necessary to answer the primary question.
+
+\section{Ethical Considerations}
+Historical market prediction can be mistaken for investment advice. We will present results as a methodological comparison, not a deployable trading strategy. Retrospective tests may overstate usefulness due to data selection, transaction costs, and changing market conditions. We will report negative results and uncertainty, and avoid interpreting latent equations as causal or universal financial laws. Public-data licensing and reproducibility will be documented.
+
+\section{Work Division}
+The project will be completed by four students. The following provisional assignments will be confirmed by the team:
+\begin{itemize}
+\item \textbf{Shuo Liu:} download and validate ETF data, implement chronological splits, prevent leakage, and prepare exploratory figures.
+\item \textbf{Boyu Song:} implement the direct GRU and zero-return baseline, tune the GRU on validation data, and maintain reproducible training scripts.
+\item \textbf{Zhijie Jiang:} implement dense and sparse latent transitions, consistency losses, and sparsity diagnostics.
+\item \textbf{Yanming Zhao:} coordinate model comparisons, regime-stratified evaluation, plots, and assembly of the proposal and final report.
+\end{itemize}
+All members will review experimental design, test integrated code, interpret results, and contribute to writing. We plan a weekly team meeting and a shared repository with documented responsibilities.
+
+\begin{thebibliography}{9}
+\small
+
+\bibitem[Brunton et al.(2016)]{brunton2016}
+S.~L. Brunton, J.~L. Proctor, and J.~N. Kutz.
+\newblock Discovering governing equations from data by sparse identification of nonlinear dynamical systems.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 113(15):3932--3937, 2016.
+\newblock Digital object identifier (DOI): 10.1073/pnas.1517384113.
+
+\bibitem[Champion et al.(2019)]{champion2019}
+K.~Champion, B.~Lusch, J.~N. Kutz, and S.~L. Brunton.
+\newblock Data-driven discovery of coordinates and governing equations.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 116(45):22445--22451, 2019.
+\newblock DOI: 10.1073/pnas.1906995116.
+
+\bibitem[Gao et al.(2026)]{gao2026sindyshred}
+M.~L. Gao, J.~P. Williams, and J.~N. Kutz.
+\newblock Sparse identification of nonlinear dynamics and Koopman operators with Shallow Recurrent Decoder Networks.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 123(16):e2508144123, 2026.
+\newblock DOI: 10.1073/pnas.2508144123.
+
+\bibitem[Fischer and Krauss(2018)]{fischer2018}
+T.~Fischer and C.~Krauss.
+\newblock Deep learning with long short-term memory networks for financial market predictions.
+\newblock \emph{European Journal of Operational Research}, 270(2):654--669, 2018.
+\newblock DOI: 10.1016/j.ejor.2017.11.054.
+
+\bibitem[Wang and Lera(2026)]{wang2026}
+Y.~Wang and S.~C. Lera.
+\newblock Meta-learning for return prediction in shifting market regimes.
+\newblock \emph{Journal of Financial Markets}, 79:101042, 2026.
+\newblock DOI: 10.1016/j.finmar.2025.101042.
+
+\bibitem[Nguyen et al.(2024)]{nguyen2024}
+A.~Q. Nguyen, S.~Ha, and H.~Thai.
+\newblock Phase space reconstructed neural ordinary differential equations model for stock price forecasting.
+\newblock In \emph{Proceedings of the Pacific Asia Conference on Information Systems (PACIS)}, 2024.
+
+\end{thebibliography}
+
+\end{document}
