@@ -27,7 +27,7 @@ Each model learns its own encoder under the same architecture. A 64-unit GRU map
 
 AdamW uses learning rate 0.001, weight decay 0.01, batch size 64 and gradient clipping at 1. The best validation-MSE epoch is restored, with patience 12 and at most 80 epochs. The decoder loss weight is 0.0001. Seed 0 selects transition-consistency and sparsity weights by validation MSE over 0.0001, 0.001 and 0.01. The winning settings are frozen for seeds 0, 1 and 2. [Grid search](results/val_grid_search.csv) · [Selected settings and epochs](results/runs.csv)
 
-![Training objective and validation return MSE for the selected SINDy run](figs/final_sindy_training.png)
+![Training objective and validation return MSE for the selected SINDy run](figs/results_learning_curves.png)
 
 ![Validation learning curves (seed 0) and split-specific forecast errors](figs/fig5_training_and_mse.png)
 
