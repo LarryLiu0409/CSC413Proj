@@ -25,6 +25,30 @@ and not a bug, and §6 reproduces the same pipeline successfully on a target tha
 (volatility). Full write-up: [`final_report.tex`](final_report.tex) /
 [`final_report.pdf`](final_report.pdf).
 
+## Model architecture
+
+Forward pass, in order: (1) a 40-day × 16-feature window is encoded by a GRU (64 units, zero
+initial state) or a two-layer pre-layer-norm Transformer (`d_model = 64`, 4 heads, feed-forward
+width 128, dropout 0.1) into four latent coordinates `z_t = tanh(·)`, which keeps the state bounded;
+(2) a learned one-day transition updates them to `ẑ_{t+1} = z_t + g(z_t)`; (3) a linear head maps
+`ẑ_{t+1}` to the four next-day log returns; (4) during training only, the *next* window is encoded
+with the same parameters to provide the dynamics-consistency target `E_θ(X_{t+1})` (dashed branch,
+stop-gradient). Inference uses `X_t` alone, so no future information enters a forecast.
+
+![The sparse latent-transition variant in detail](figs/model_architecture_clean.png)
+
+The diagram above is the **sparse variant** (`GRU+SINDy`) in detail: window → GRU encoder → sparse
+residual transition `ẑ_{t+1} = z_t + Θ(z_t)Ξ` with `Ξ ∈ ℝ^(15×4)` → forecast head, together with the
+training-only branches that make up the objective — dynamics consistency against `E_θ(X_{t+1})`, the
+prediction loss, the optional reconstruction `D(z_t) ≈ x_t`, and the sparsity penalty `‖Ξ‖₁`.
+
+![The shared pipeline and the five transitions](figs/fig_arch_shared.png)
+
+The second diagram shows the same pipeline as a **zoo**: all seven models share the encoder → latent
+→ head interface and differ only inside two blocks — the encoder (GRU or Transformer) and the
+transition (identity, dense MLP `F_φ`, polynomial `Θ(z)`, Fourier `Θ_F(z)`, or an RK4-integrated
+vector field `f_φ`). Parameter counts for every variant are in *Model size* below.
+
 ## Repository contents
 
 | path | what it is |
