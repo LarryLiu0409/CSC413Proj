@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="780" viewBox="0 0 2000 780"><rect width="2000" height="780" fill="white"/><g transform="translate(0,-190)">
+<rect x='65' y='220' width='240' height='175' fill='#FFFFFF' stroke='#4B5563' stroke-width='3' />
+<text x='185' y='265' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='26' font-weight='600' text-anchor='middle'>Historical window</text>
+<text x='185' y='315' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='30' font-weight='400' text-anchor='middle'>X<tspan dy='7' font-size='21'>t</tspan><tspan dy='-7'> ∈ ℝ</tspan><tspan dy='-12' font-size='21'>40×d</tspan><tspan dy='5' font-size='15'>x</tspan></text>
+<rect x='365' y='220' width='250' height='175' fill='#D6E4F2' stroke='#2F5F8F' stroke-width='3' />
+<text x='490' y='308' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='26' font-weight='600' text-anchor='middle'>GRU encoder E<tspan dy='6' font-size='18'>θ</tspan></text>
+<rect x='675' y='220' width='180' height='175' fill='#FFFFFF' stroke='#4B5563' stroke-width='3' />
+<text x='765' y='264' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='25' font-weight='600' text-anchor='middle'>Latent state</text>
+<text x='765' y='327' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='32' font-weight='400' text-anchor='middle'>z<tspan dy='7' font-size='22'>t</tspan><tspan dy='-7'> ∈ ℝ⁴</tspan></text>
+<rect x='915' y='205' width='430' height='205' fill='#D6E4F2' stroke='#2F5F8F' stroke-width='3' />
+<text x='1130' y='274' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='27' font-weight='600' text-anchor='middle'>Sparse latent transition</text>
+<text x='1130' y='335' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='32' font-weight='600' text-anchor='middle'>ẑ<tspan dy='7' font-size='22'>t+1</tspan><tspan dy='-7'> = z</tspan><tspan dy='7' font-size='22'>t</tspan><tspan dy='-7'> + Θ(z</tspan><tspan dy='7' font-size='22'>t</tspan><tspan dy='-7'>)Ξ</tspan></text>
+<rect x='1405' y='220' width='230' height='175' fill='#D6E4F2' stroke='#2F5F8F' stroke-width='3' />
+<text x='1520' y='268' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='26' font-weight='600' text-anchor='middle'>Forecast head</text>
+<text x='1520' y='325' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='31' font-weight='400' text-anchor='middle'>h<tspan dy='7' font-size='22'>ψ</tspan><tspan dy='-7'>(ẑ</tspan><tspan dy='7' font-size='22'>t+1</tspan><tspan dy='-7'>)</tspan></text>
+<rect x='1695' y='220' width='240' height='175' fill='#FFFFFF' stroke='#4B5563' stroke-width='3' />
+<text x='1815' y='265' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='26' font-weight='600' text-anchor='middle'>Return forecasts</text>
+<text x='1815' y='315' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='30' font-weight='400' text-anchor='middle'>ŷ<tspan dy='7' font-size='21'>t+1</tspan><tspan dy='-7'> ∈ ℝ⁴</tspan></text>
+<polyline points='305,307 365,307' fill='none' stroke='#1F2933' stroke-width='2.8' /><polygon points='365,307 353.2942,312.6545 353.2942,301.3455' fill='#1F2933'/>
+<polyline points='615,307 675,307' fill='none' stroke='#1F2933' stroke-width='2.8' /><polygon points='675,307 663.2942,312.6545 663.2942,301.3455' fill='#1F2933'/>
+<polyline points='855,307 915,307' fill='none' stroke='#1F2933' stroke-width='2.8' /><polygon points='915,307 903.2942,312.6545 903.2942,301.3455' fill='#1F2933'/>
+<polyline points='1345,307 1405,307' fill='none' stroke='#1F2933' stroke-width='2.8' /><polygon points='1405,307 1393.294,312.6545 1393.294,301.3455' fill='#1F2933'/>
+<polyline points='1635,307 1695,307' fill='none' stroke='#1F2933' stroke-width='2.8' /><polygon points='1695,307 1683.294,312.6545 1683.294,301.3455' fill='#1F2933'/>
+<rect x='45' y='480' width='1910' height='390' fill='#F7F7F8' stroke='#B8BEC6' stroke-width='2' stroke-dasharray="9 7"/>
+<text x='65' y='516' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='20' font-weight='600' text-anchor='start'>TRAINING ONLY</text>
+<rect x='80' y='575' width='245' height='115' fill='#FFFFFF' stroke='#4B5563' stroke-width='3' />
+<text x='202' y='639' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='25' font-weight='600' text-anchor='middle'>Next window X<tspan dy='6' font-size='18'>t+1</tspan></text>
+<rect x='390' y='575' width='255' height='115' fill='#D6E4F2' stroke='#2F5F8F' stroke-width='3' />
+<text x='517' y='639' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='25' font-weight='600' text-anchor='middle'>Same encoder E<tspan dy='6' font-size='18'>θ</tspan></text>
+<rect x='745' y='575' width='600' height='115' fill='#F9E3CF' stroke='#B25A1A' stroke-width='3' />
+<text x='1045' y='617' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='25' font-weight='600' text-anchor='middle'>Dynamics consistency</text>
+<text x='1045' y='663' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='28' font-weight='400' text-anchor='middle'>ℒ<tspan dy='6' font-size='19'>dyn</tspan><tspan dy='-6'> = ‖E</tspan><tspan dy='6' font-size='19'>θ</tspan><tspan dy='-6'>(X</tspan><tspan dy='6' font-size='19'>t+1</tspan><tspan dy='-6'>) − ẑ</tspan><tspan dy='6' font-size='19'>t+1</tspan><tspan dy='-6'>‖</tspan><tspan dy='-11' font-size='19'>2</tspan><tspan dy='17' dx='-10.5' font-size='19'>2</tspan></text>
+<polyline points='325,632 390,632' fill='none' stroke='#6B7280' stroke-width='2.8' stroke-dasharray="9 7"/><polygon points='390,632 378.2942,637.6545 378.2942,626.3455' fill='#6B7280'/>
+<polyline points='645,632 745,632' fill='none' stroke='#6B7280' stroke-width='2.8' stroke-dasharray="9 7"/><polygon points='745,632 733.2942,637.6545 733.2942,626.3455' fill='#6B7280'/>
+<polyline points='1130,410 1130,575' fill='none' stroke='#6B7280' stroke-width='2.8' stroke-dasharray="9 7"/><polygon points='1130,575 1124.345,563.2942 1135.655,563.2942' fill='#6B7280'/>
+<rect x='1450' y='575' width='450' height='115' fill='#F9E3CF' stroke='#B25A1A' stroke-width='3' />
+<text x='1675' y='617' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='25' font-weight='600' text-anchor='middle'>Prediction loss</text>
+<text x='1675' y='662' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='27' font-weight='400' text-anchor='middle'>ℒ<tspan dy='6' font-size='19'>pred</tspan><tspan dy='-6'> = MSE(ŷ</tspan><tspan dy='6' font-size='19'>t+1</tspan><tspan dy='-6'>, y</tspan><tspan dy='6' font-size='19'>t+1</tspan><tspan dy='-6'>)</tspan></text>
+<polyline points='1815,395 1815,575' fill='none' stroke='#6B7280' stroke-width='2.8' stroke-dasharray="9 7"/><polygon points='1815,575 1809.345,563.2942 1820.655,563.2942' fill='#6B7280'/>
+<rect x='80' y='745' width='565' height='88' fill='#F9E3CF' stroke='#B25A1A' stroke-width='3' stroke-dasharray="9 7"/>
+<text x='362' y='778' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='24' font-weight='600' text-anchor='middle'>Optional reconstruction</text>
+<text x='362' y='813' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='23' font-weight='400' text-anchor='middle'>z<tspan dy='5' font-size='16'>t</tspan><tspan dy='-5'> → lightweight decoder → ℒ</tspan><tspan dy='5' font-size='16'>rec</tspan></text>
+<polyline points='765,395 765,449 55,449 55,789 80,789' fill='none' stroke='#6B7280' stroke-width='2.8' stroke-dasharray="9 7"/><polygon points='80,789 68.29419,794.6545 68.29419,783.3455' fill='#6B7280'/>
+<rect x='745' y='745' width='600' height='88' fill='#F9E3CF' stroke='#B25A1A' stroke-width='3' stroke-dasharray="9 7"/>
+<text x='1045' y='778' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='24' font-weight='600' text-anchor='middle'>Sparsity penalty</text>
+<text x='1045' y='813' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='23' font-weight='400' text-anchor='middle'>ℒ<tspan dy='5' font-size='16'>sp</tspan><tspan dy='-5'> = ‖Ξ‖</tspan><tspan dy='5' font-size='16'>1</tspan></text>
+<text x='1000' y='934' fill='#1F2933' font-family='Segoe UI,Arial,sans-serif' font-size='34' font-weight='600' text-anchor='middle'>ℒ = ℒ<tspan dy='8' font-size='24'>pred</tspan><tspan dy='-8'> + λ</tspan><tspan dy='8' font-size='24'>d</tspan><tspan dy='-8'>ℒ</tspan><tspan dy='8' font-size='24'>dyn</tspan><tspan dy='-8'> + λ</tspan><tspan dy='8' font-size='24'>s</tspan><tspan dy='-8'>‖Ξ‖</tspan><tspan dy='8' font-size='24'>1</tspan><tspan dy='-8'> + λ</tspan><tspan dy='8' font-size='24'>r</tspan><tspan dy='-8'>ℒ</tspan><tspan dy='8' font-size='24'>rec</tspan></text>
+</g></svg>
