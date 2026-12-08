@@ -1,0 +1,76 @@
+{
+  "config": {
+    "tickers": [
+      "SPY",
+      "QQQ",
+      "TLT",
+      "GLD"
+    ],
+    "start": "2010-01-01",
+    "end": "2026-01-01",
+    "train": [
+      "2010-01-01",
+      "2019-12-31"
+    ],
+    "val": [
+      "2020-01-01",
+      "2021-12-31"
+    ],
+    "test": [
+      "2022-01-01",
+      "2025-12-31"
+    ],
+    "force_download": false,
+    "lookback": 40,
+    "vol_win": 20,
+    "mom_win": 20,
+    "rvol_win": 20,
+    "clip_z": 5.0,
+    "latent_dim": 4,
+    "gru_hidden": 64,
+    "gru_layers": 1,
+    "head_hidden": 0,
+    "transition_hidden": 32,
+    "poly_order": 2,
+    "detach_next": true,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.01,
+    "grad_clip": 1.0,
+    "epochs": 80,
+    "patience": 12,
+    "lambda_r": 0.0001,
+    "grid_lambda_d": [
+      0.0001,
+      0.001,
+      0.01
+    ],
+    "grid_lambda_s": [
+      0.0001,
+      0.001,
+      0.01
+    ],
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "quick": false
+  },
+  "lambdas": {
+    "GRU": {
+      "lambda_d": 0.0,
+      "lambda_s": 0.0
+    },
+    "GRU+MLP": {
+      "lambda_d": 0.01,
+      "lambda_s": 0.0
+    },
+    "GRU+SINDy": {
+      "lambda_d": 0.001,
+      "lambda_s": 0.0001
+    }
+  },
+  "sindy_library_terms": 15,
+  "sindy_active_entries": 48
+}

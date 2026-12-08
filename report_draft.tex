@@ -1,0 +1,412 @@
+% Build from this directory with latexmk -pdf final_report.tex or tectonic final_report.tex.
+\documentclass{article}
+\usepackage[preprint]{neurips_2026}
+\usepackage[T1]{fontenc}
+\usepackage{courier}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{./}}
+
+\title{Sparse Latent Dynamics for Financial Forecasting under Market Shifts}
+\author{%
+  Zhijie Jiang \\ \texttt{jian1223} \And
+  Boyu Song \\ \texttt{songboy3} \And
+  Shuo Liu \\ \texttt{liushu70} \And
+  Yanming Zhao \\ \texttt{zhaoy439}
+}
+\hypersetup{
+  pdftitle={Sparse Latent Dynamics for Financial Forecasting under Market Shifts},
+  pdfauthor={Zhijie Jiang, Boyu Song, Shuo Liu, Yanming Zhao},
+  pdfsubject={CSC413 Final Project Report}
+}
+
+\begin{document}
+\maketitle
+\raggedbottom
+
+\begin{abstract}
+Financial return forecasts must generalize across periods with different volatility and cross-asset behavior. We test whether a sparse transition in the state of a gated recurrent unit (GRU) improves next-day forecasting for four exchange-traded funds. A 40-day window is compressed to four coordinates, and a sparsity-penalized quadratic transition predicts their one-day change. We compare this model with a direct GRU, a GRU with a dense transition, and a zero-return forecast. Using 2020--2021 for validation and 2022--2025 for testing, the sparse model's mean squared error across three seeds was $1.664\times10^{-4}$, compared with $1.608\times10^{-4}$ for the direct GRU, $1.672\times10^{-4}$ for the dense-transition GRU, and $1.406\times10^{-4}$ for zero. Zero had the lowest error in both volatility strata. The sparse model retained 48 of 60 coefficient entries at our diagnostic threshold. Under this protocol, the quadratic transition provided a small improvement over a dense transition and failed to improve on bypassing the transition or forecasting zero.
+\end{abstract}
+
+\section{Introduction}
+When volatility rises, predicting the size of tomorrow's market movement and predicting its direction are different problems. Large moves often cluster in time, but the sign and size of the next return can still be difficult to predict from recent prices and trading activity. Models fitted on one period also face changes in the range of daily returns and in the relationships among assets. These conditions make held-out testing and a credible simple benchmark essential.
+
+We study four liquid U.S.-listed exchange-traded funds (ETFs), which trade like stocks and give investors exposure to a portfolio or an underlying asset. At the close of trading day $t$, the model receives the latest 40 trading days of features and predicts the four next-day close-to-close log returns. A log return is the natural logarithm of the ratio of successive adjusted closing prices. We evaluate the fitted models in later market conditions without refitting and group their errors by the volatility known at the time of the forecast.
+
+We ask whether a recurrent model improves held-out forecasts, especially during stress, by updating a compact market state with a small set of polynomial terms. The direct GRU forecasts from the encoded window. A second GRU updates that encoding with a feedforward network, and a third uses a polynomial update inspired by sparse identification of nonlinear dynamics (SINDy). We compare all three with a zero-return benchmark and refit the polynomial coefficients across time blocks with a fixed encoder to test whether the same terms stay active.
+
+\newpage
+\section{Background and Related Work}
+
+\subsection{Financial returns and recurrent models}
+
+The adjusted closing price accounts for events such as splits and distributions, and log returns make price changes comparable across funds. \citet{cont2001} reviews empirical features of asset returns including heavy tails and volatility clustering, the tendency for large absolute returns to occur near one another. Recent volatility can be informative about the size of a future move while conveying weak information about its sign. A point forecast evaluated under squared error seeks a conditional mean, the average future return expected given the available features. Knowing the conditional variance alone need not improve that estimate.
+
+A recurrent neural network processes observations in order and carries a hidden state from one observation to the next. The GRU introduced by \citet{cho2014} uses learned gates to regulate how much past information persists and how much the current input changes the state. \citet{fischer2018} use long short-term memory (LSTM) networks, another gated recurrent architecture, for directional forecasts of constituent stocks. Their setting motivates using a sequence encoder for financial data. Here, a GRU summarizes a multivariate history of four ETFs, and the forecast head outputs a continuous return for each fund. We compare models using the same encoded dimension and training procedure so differences can be interpreted in terms of how the prediction uses the encoded state.
+
+\subsection{Sparse dynamics in learned coordinates}
+
+\citet{brunton2016} formulate SINDy as a regression problem over a library of candidate functions of a system's state. The method seeks a small set of terms that describes the observed state evolution. Polynomial terms are a convenient library because constant, linear, and pairwise interaction terms can be listed in a reproducible order. Which terms suffice depends on how the state is represented. \citet{champion2019} address this dependence by learning a coordinate system with an autoencoder while fitting sparse dynamics in those coordinates. An autoencoder maps observations to a compact representation and learns to reconstruct them from that representation.
+
+\citet{gao2026sindyshred} combine recurrent representations and sparse latent dynamics using shallow recurrent decoder networks. Their SINDy-SHRED approach uses sparse sensor histories to reconstruct a larger spatiotemporal field and identify its dynamics. The present experiment adopts a recurrent representation for the distinct task of a one-day vector return forecast from fully observed daily features. Every learned model also reconstructs the last feature vector as an auxiliary training task. The polynomial coefficients describe updates within model-dependent coordinates. Their stability is evaluated after fixing the encoder because a change of coordinates can change which polynomial terms appear active.
+
+\subsection{Changing regimes and alternative transitions}
+
+\citet{wang2026} study changing feature--return relationships through meta-learning, in which a model learns to adapt predictions using recent feature--return pairs. Our regime labels instead support a diagnostic of a fixed model. They use a common rule based on recent SPY volatility, so each model is evaluated on the same calm and stressed days. A high-volatility stratum captures one observable aspect of market change and can combine days with different causes and cross-asset behavior.
+
+\citet{nguyen2024} investigate neural ordinary differential equations for stock price forecasting, using a neural network to specify continuous-time state evolution. Our transition operates directly at a one-day interval. A single update supplies the input to the return head. This discrete setup lets us compare a multilayer perceptron (MLP), a feedforward neural network, with a quadratic update penalized for large coefficients.
+\newpage
+\section{Data}
+\label{sec:data}
+
+\paragraph{Coverage and target.}
+We retrieve daily adjusted closes and volumes from Yahoo Finance via \texttt{yfinance} with automatic adjustment \citep{yfinance}. SPY, QQQ, TLT, and GLD represent large-cap U.S. equities, Nasdaq-100 equities, long-term U.S. Treasury bonds, and gold, respectively. The 4,024 dates with all fields span January 4, 2010 to December 31, 2025. For fund $i$'s adjusted close $P_t^{(i)}$, we compute $r_t^{(i)}=\log P_t^{(i)}-\log P_{t-1}^{(i)}$. This yields 4,023 daily return vectors. The target $y_{t+1}$ contains the four next-day returns in ticker order, in decimal log-return units.
+
+\paragraph{Features and training-only scaling.}
+Each fund contributes the day's return, its trailing 20-return sample standard deviation annualized by $\sqrt{252}$, its trailing 20-return sum, and $\log(V_t^{(i)}/\overline V_{20,t}^{(i)})$, where $V_t^{(i)}$ is volume and $\overline V_{20,t}^{(i)}$ its trailing 20-day mean. All trailing calculations include day $t$. Each of the 16 features is standardized using its training mean and population standard deviation. We clip standardized features symmetrically at the smaller of 5 and the pooled 99.5th percentile of their absolute values in training. The fitted transformation also applies in validation and test.
+
+\paragraph{Chronological evaluation.}
+We take 40 consecutive feature vectors ending at day $t$ and assign each example by its target date. Early validation and test inputs may use already observed history from the preceding split. Table~\ref{tab:splits} gives counts after dropping incomplete windows and those with invalid targets or unavailable stress labels. The dynamics objective uses the shifted input window only if its corresponding example is valid and belongs to the same split.
+
+\begin{table}[H]
+  \centering
+  \caption{Chronological split counts. Each final window predicts four returns on one target date.}
+  \label{tab:splits}
+  \begin{tabular}{llrr}
+    \toprule
+    Split & Target years & Return days & Final windows \\
+    \midrule
+    Training & 2010--2019 & 2,515 & 2,456 \\
+    Validation & 2020--2021 & 505 & 505 \\
+    Test & 2022--2025 & 1,003 & 1,003 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Market stress.}
+A forecast is stressed when SPY's trailing 20-day annualized volatility at the forecast origin exceeds the training-period 80th percentile ($17.4\%$). Otherwise it is calm. This labels 318 stressed and 685 calm test dates. The regime label groups errors for evaluation, and the continuous volatility measure enters the model as a feature.
+
+\paragraph{Temporal dependence.}
+Figure~\ref{fig:returns-acf} shows autocorrelation, the correlation between a series and its lagged values. SPY's lag-one autocorrelation is $-0.102$ for signed returns and $0.312$ for absolute returns. The persistence in the absolute returns is consistent with volatility clustering and motivates features that summarize recent market conditions.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figs/fig4_spy_acf.png}
+  \caption{Autocorrelation of SPY's daily log returns and their absolute values at lags of one to 30 trading days. This descriptive plot uses the full 2010--2025 panel.}
+  \label{fig:returns-acf}
+\end{figure}
+\newpage
+\section{Model Architecture}
+\label{sec:model}
+
+\paragraph{Common encoder and forecast head.}
+All learned models use the same network design and train their weights independently. The encoder $E_\theta$ is a single-layer gated recurrent unit (GRU) with 64 hidden units and a zero initial hidden state for each input window \citep{cho2014}. A learned affine projection and a hyperbolic tangent map the last GRU hidden vector $h_t$ into four bounded latent coordinates. The forecast head $h_\psi$ is a linear layer with bias and four outputs in the order SPY, QQQ, TLT, and GLD. Thus,
+\begin{equation}
+  z_t=E_\theta(X_t)=\tanh(W_e h_t+b_e)\in(-1,1)^4,
+  \qquad h_\psi(u)=W_yu+b_y.
+  \label{eq:encoding}
+\end{equation}
+The encoder uses a dropout probability of zero. From $z_t$, each model uses a distinct increment $g(z_t)$ to obtain $\hat z_{t+1}=z_t+g(z_t)$ and $\hat y_{t+1}=h_\psi(\hat z_{t+1})$. Figure~\ref{fig:architecture} shows the sparse model's forecast path and training branches.
+
+\begin{figure}[H]
+  \centering
+  % Native vector diagram for the one-day SINDy model.
+\begingroup
+\setlength{\unitlength}{0.88pt}
+\rmfamily\small
+\begin{picture}(444,149)
+  % Forecast path.
+  \put(0,94){\color{blue!55!black}\framebox(84,52){%
+    \color{black}\shortstack{\textbf{Input window}\\[3pt]
+      $X_t\in\mathbb{R}^{40\times16}$}}}
+  \put(104,94){\color{blue!55!black}\framebox(96,52){%
+    \color{black}\shortstack{\textbf{GRU encoder}\\[2pt]
+      64 hidden units\\[2pt] affine $64\to4$, $\tanh$}}}
+  \put(232,94){\color{blue!55!black}\framebox(104,52){%
+    \color{black}\shortstack{\textbf{SINDy transition}\\[2pt]
+      $z_t+\Theta(z_t)\Xi$\\[2pt] $\Xi\in\mathbb{R}^{15\times4}$}}}
+  \put(364,94){\color{blue!55!black}\framebox(80,52){%
+    \color{black}\shortstack{\textbf{Forecast head}\\[2pt]
+      affine $4\to4$\\[2pt] $\hat y_{t+1}\in\mathbb{R}^{4}$}}}
+  \put(84,120){\vector(1,0){20}}
+  \put(200,120){\vector(1,0){32}}
+  \put(200,126){\makebox(32,9){$z_t$}}
+  \put(336,120){\vector(1,0){28}}
+  \put(336,126){\makebox(28,9){$\hat z_{t+1}$}}
+
+  % Training-only branches.
+  \put(0,5){\color{black!55}\framebox(125,43){%
+    \color{black}\shortstack{\textbf{Reconstruction}\\[2pt]
+      $D(z_t)$ compared with $x_t$}}}
+  \put(152,5){\color{black!55}\framebox(132,43){%
+    \color{black}\shortstack{\textbf{Shifted window}\\[2pt]
+      $\operatorname{sg}[E_\theta(X_{t+1})]$}}}
+  \put(311,5){\color{black!55}\framebox(133,43){%
+    \color{black}\shortstack{\textbf{Dynamics consistency}\\[2pt]
+      compare both next states}}}
+  {\color{black!55}
+    \multiput(216,76)(0,6){8}{\line(0,1){3}}
+    \multiput(62,76)(6,0){26}{\line(1,0){3}}
+    \multiput(62,56)(0,6){4}{\line(0,1){3}}
+    \put(62,53){\vector(0,-1){5}}
+    \multiput(350,76)(0,6){8}{\line(0,1){3}}
+    \multiput(350,76)(6,0){5}{\line(1,0){3}}
+    \multiput(377,56)(0,6){4}{\line(0,1){3}}
+    \put(377,53){\vector(0,-1){5}}
+    \multiput(284,26)(6,0){4}{\line(1,0){3}}
+    \put(306,26){\vector(1,0){5}}}
+\end{picture}
+\endgroup\space
+  \caption{Sparse-transition GRU. Solid arrows carry the forecast from the 40-day input to four returns. Gray dashed arrows mark training supervision. The encoder processes the shifted window with shared weights and stops gradients on that target branch. The reconstruction decoder uses $z_t$ to predict the final input feature vector $x_t$.}
+  \label{fig:architecture}
+\end{figure}
+
+\paragraph{Direct GRU.}
+The direct baseline sets $g(z_t)=0$ and passes $z_t$ directly to the head. It tests how much an explicit transition and its consistency objective add to a recurrent return predictor with the same bottleneck and reconstruction loss.
+
+\paragraph{Dense transition (GRU+MLP).}
+The multilayer perceptron (MLP) parameterizes $g(z_t)$ using an affine $4\to32$ layer, a hyperbolic tangent, and an affine $32\to4$ layer. We multiply the final layer's default initial weights by $0.1$ and set its initial bias to zero. This starts the residual update near the identity. The dense transition tests whether any gain from latent evolution requires the particular polynomial structure and penalty used by the sparse model.
+
+\paragraph{Sparse transition (GRU+SINDy).}
+The sparse identification of nonlinear dynamics (SINDy) variant forms a row $\Theta(z_t)$ by collecting the constant, four linear terms, and the ten products $z_{t,i}z_{t,j}$ with $1\le i\le j\le4$ \citep{brunton2016}. It takes $g(z_t)=\Theta(z_t)\Xi$ with a trainable $15\times4$ coefficient matrix initialized to zero. Each column of $\Xi$ weights the candidate terms for a single latent-coordinate increment. The identity residual describes one trading day, and the polynomial acts on $z_t$ after the encoder's hyperbolic tangent. Forecasts use all learned coefficients. A separate threshold defines active terms for the diagnostic in Section~\ref{sec:training}.
+
+\paragraph{Parameter budget.}
+The GRU, projection, forecast head, and reconstruction decoder contribute 15,744, 260, 20, and 80 trainable parameters, respectively. This gives 16,104 total for the direct GRU, 16,396 for GRU+MLP, and 16,164 for GRU+SINDy. The increments account for the difference in parameter count.
+
+\newpage
+\subsection{Training, selection, and diagnostics}
+\label{sec:training}
+
+\paragraph{Loss.}
+Let $B$ be a minibatch and $B_+$ its subset with an eligible shifted window $X_{t+1}$. Let $D$ be the learned affine decoder from $\mathbb{R}^4$ to $\mathbb{R}^{16}$, and let $\operatorname{sg}$ denote a stop-gradient operation. The training terms are
+\begin{align}
+  \mathcal{L}_{\mathrm{pred}} &=
+  \frac{1}{4|B|}\sum_{t\in B}\|\hat y_{t+1}-y_{t+1}\|_2^2, \\
+  \mathcal{L}_{\mathrm{dyn}} &=
+  \frac{1}{|B_+|}\sum_{t\in B_+}
+  \|\hat z_{t+1}-\operatorname{sg}[E_\theta(X_{t+1})]\|_2^2, \\
+  \mathcal{L}_{\mathrm{rec}} &=
+  \frac{1}{16|B|}\sum_{t\in B}\|D(z_t)-x_t\|_2^2 .
+\end{align}
+We set $\mathcal{L}_{\mathrm{dyn}}=0$ for an empty $B_+$. Stop-gradient treats the encoding of the shifted window as a target during the current update while permitting gradients through the forecast branch. The batch objective is
+\begin{equation}
+  \mathcal{L}=\mathcal{L}_{\mathrm{pred}}+
+  \lambda_d\mathcal{L}_{\mathrm{dyn}}+
+  \lambda_s\left(\frac{1}{60}\sum_{i,j}|\Xi_{ij}|\right)+
+  \lambda_r\mathcal{L}_{\mathrm{rec}}.
+  \label{eq:trainloss}
+\end{equation}
+The direct GRU uses the prediction and reconstruction terms, and GRU+MLP adds the dynamics term. The reconstruction branch encourages the latent state to preserve information about the input and uses $\lambda_r=10^{-4}$ for all three models. Forecasts require only the current window.
+
+\paragraph{Optimization.}
+Training uses PyTorch with the standard initialization for recurrent and affine layers, subject to the transition initializations above. We use shuffled batches of 64, global gradient norm clipping at 1, and AdamW with learning rate $10^{-3}$, weight decay $10^{-2}$, $\beta=(0.9,0.999)$, and $\epsilon=10^{-8}$ \citep{loshchilov2019}. Each run lasts at most 80 epochs, stopping after 12 epochs without a strict decrease in validation return MSE. The lowest-validation-MSE checkpoint is restored.
+
+\paragraph{Selection.}
+With seed 0, we search $\lambda_d\in\{10^{-4},10^{-3},10^{-2}\}$ for GRU+MLP and the Cartesian product of the same values for $\lambda_d$ and $\lambda_s$ for GRU+SINDy. The selected pairs $(\lambda_d,\lambda_s)$ are $(10^{-2},0)$ and $(10^{-3},10^{-4})$, respectively. The direct model uses $(0,0)$. We reuse the winning seed-0 checkpoints and train with seeds 1 and 2 using the same choices. We compute test forecast errors after selection and training.
+
+\paragraph{Latent diagnostics.}
+We select the SINDy seed with the lowest validation MSE for the latent analysis. For each eligible shifted window we compute the squared Euclidean error between the predicted and encoded next states and summarize it by split. We classify a coefficient as active if its magnitude exceeds 1\% of the maximum magnitude in its matrix. For the stability diagnostic, we hold the encoder, forecast head, and decoder fixed and reset $\Xi$ to zero for each of three target-date blocks (2010--2014, 2015--2019, and 2020--2021). Each block fits only $\Xi$ using 40 epochs of Adam at learning rate $0.003$, batch size 64 and shuffle seed 0, with the selected prediction, consistency and sparsity objective. The consistency mask is still based on the original data splits. With the threshold recalculated for each matrix, we report Jaccard similarity, the size of the intersection of active coefficient positions divided by the size of their union.
+
+\paragraph{Reproduction.}
+The full experiment is in \texttt{latent\_dynamics\_gru\_sindy.ipynb} with \texttt{quick=False}. The notebook records the selected settings, per-seed metrics, training histories, and individual forecasts as separate result files. Yahoo Finance can revise its historical panel, so the reference run includes a SHA-256 checksum for comparing downloaded data.
+\newpage
+\section{Results}
+\label{sec:results}
+
+\subsection{Forecast accuracy on held-out dates}
+
+We pool the test set's 4,012 ETF-day targets within the full sample or within a volatility group. Mean squared error (MSE) is the primary metric, matching the forecast loss and penalizing large misses. Mean absolute error (MAE) uses daily log-return percentage units and gives less influence to large misses. Directional accuracy counts forecasts that agree with the observation on whether the return is nonnegative. Spread across the three seeds measures training variability on the same dates.
+
+The benchmark forecasts an unchanged adjusted close, the minimum-MSE prediction if the conditional mean return is zero. Under the nonnegative tie rule, its directional accuracy equals the observed fraction of nonnegative test targets, 53.19\%.
+
+\begin{table}[H]
+  \caption{Test performance in 2022--2025. Entries are means $\pm$ population standard deviations across seeds 0, 1, and 2. Zero return is deterministic.}
+  \label{tab:forecast-results}
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}} lccccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{MSE ($\times 10^4$)} & & Directional \\
+    \cmidrule(lr){2-4}
+    Model & All & Calm & Stress & MAE (\%) & accuracy (\%) \\
+    \midrule
+    Zero return & $\mathbf{1.406}$ & $\mathbf{0.964}$ & $\mathbf{2.359}$ & $\mathbf{0.864}$ & $\mathbf{53.190}$ \\
+    Direct GRU & $1.608 \pm 0.054$ & $1.079 \pm 0.034$ & $2.747 \pm 0.124$ & $0.932 \pm 0.020$ & $50.839 \pm 0.791$ \\
+    GRU+MLP & $1.672 \pm 0.100$ & $1.131 \pm 0.055$ & $2.838 \pm 0.199$ & $0.960 \pm 0.033$ & $49.983 \pm 0.338$ \\
+    GRU+SINDy & $1.664 \pm 0.104$ & $1.128 \pm 0.043$ & $2.820 \pm 0.239$ & $0.946 \pm 0.029$ & $51.429 \pm 0.616$ \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+Zero return leads on every test metric in Table~\ref{tab:forecast-results} and on validation MSE. Scaled validation MSEs were 2.058 for zero return, 2.200 for the direct GRU, 2.340 for GRU+MLP, and 2.287 for GRU+SINDy. On test, SINDy reduced MSE by 0.5\% relative to the MLP and had the highest directional accuracy among learned models. Its MSE exceeded the direct GRU's by 3.5\% and zero return's by 18.4\%. Seed~0 had the lowest SINDy validation and test MSE, with test MSE $1.517\times 10^{-4}$, 7.9\% above zero return.
+
+\subsection{Volatility groups and individual ETFs}
+
+The calm and stress groups contain 685 and 318 test dates, respectively. Zero-return MSE was 2.45 times as large during stress, reflecting greater target magnitudes. SINDy exceeded the corresponding zero-return errors by 17.0\% in calm conditions and 19.5\% during stress. The direct GRU's increases were 12.0\% and 16.4\%, respectively.
+
+\begin{table}[H]
+  \caption{Test MSE by ETF ($\times 10^4$). Each ETF contributes 1,003 targets. The learned-model columns average the MSE across the three seeds.}
+  \label{tab:asset-results}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}} lrrrr@{}}
+    \toprule
+    ETF & Zero return & Direct GRU & GRU+MLP & GRU+SINDy \\
+    \midrule
+    SPY & \textbf{1.282} & 1.435 & 1.436 & 1.526 \\
+    QQQ & \textbf{2.217} & 2.535 & 2.551 & 2.610 \\
+    TLT & \textbf{1.091} & 1.244 & 1.361 & 1.298 \\
+    GLD & \textbf{1.034} & 1.218 & 1.340 & 1.223 \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+QQQ had the highest MSE for every model (Table~\ref{tab:asset-results}). Zero return beat every learned seed on each of the four ETFs.
+
+\newpage
+
+\subsection{Tuning and learning curves}
+
+Table~\ref{tab:validation-grid} gives each seed-0 grid run's lowest validation MSE. The MLP minimized it at $\lambda_d=10^{-2}$ and SINDy at $(\lambda_d,\lambda_s)=(10^{-3},10^{-4})$. Three SINDy settings scored within 2.185 to 2.187 in scaled MSE. The worst, 2.365, was about 8\% higher than the best. The grid ranks settings on one validation period and one training seed.
+
+\begin{table}[H]
+  \caption{Hyperparameter sweep on 2020--2021 (seed 0), with validation MSE scaled by $10^4$. Bold values indicate the selected setting for each model. The GRU+MLP transition has $\lambda_s=0$.}
+  \label{tab:validation-grid}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}} ccccc@{}}
+    \toprule
+    & GRU+MLP & \multicolumn{3}{c}{GRU+SINDy} \\
+    \cmidrule(l){3-5}
+    $\lambda_d$ & $\lambda_s=0$ & $\lambda_s=10^{-4}$ & $\lambda_s=10^{-3}$ & $\lambda_s=10^{-2}$ \\
+    \midrule
+    $10^{-4}$ & 2.334 & 2.187 & 2.201 & 2.187 \\
+    $10^{-3}$ & 2.354 & \textbf{2.185} & 2.296 & 2.224 \\
+    $10^{-2}$ & \textbf{2.295} & 2.226 & 2.365 & 2.300 \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+For the selected SINDy model, validation MSE fell from $36.56\times10^{-4}$ at epoch~1 to $2.97\times10^{-4}$ at epoch~2 (Figure~\ref{fig:learning-curve}). It reached $2.185\times10^{-4}$ at epoch~38 and training stopped 12 epochs later. Zero-return validation MSE was lower throughout.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figs/results_learning_curves.png}
+  \caption{Seed-0 GRU+SINDy training objective, including auxiliary losses (log axis), and validation return MSE from epoch 2. The dotted line is zero-return MSE. Dashed lines and dots mark the restored checkpoint at epoch 38.}
+  \label{fig:learning-curve}
+\end{figure}
+
+\subsection{Example next-day forecasts}
+
+Table~\ref{tab:forecast-examples} shows SINDy's first correct and first incorrect SPY directions on test. On January~3 it captured most of the gain, reducing absolute error from 0.577 to 0.101 percentage points relative to zero return. On January~4 it predicted a gain while SPY fell, increasing absolute error from 0.033 to 0.338 percentage points. The two models received identical direction scores on both dates.
+
+\begin{table}[H]
+  \caption{Seed-0 GRU+SINDy examples for SPY in the calm group. Dates identify the trading session being predicted. Values are daily log returns in percent.}
+  \label{tab:forecast-examples}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}} lrrl@{}}
+    \toprule
+    Target date & Forecast (\%) & Observed (\%) & Direction \\
+    \midrule
+    2022-01-03 & $+0.477$ & $+0.577$ & Correct \\
+    2022-01-04 & $+0.305$ & $-0.033$ & Incorrect \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+\newpage
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Return forecasts.}
+The MSE difference between the transition models was small relative to the seed-to-seed spread in Table~\ref{tab:forecast-results}. Against zero, the sparse model's excess error grew in the stress group, where we expected the transition to help. Its higher directional accuracy over the direct GRU did not translate to more accurate return magnitudes.
+
+The exported test forecasts reveal why the small positive association with realized returns was insufficient. For forecast $\hat y$ and target $y$, the additional squared error over zero is
+\begin{equation*}
+\operatorname{MSE}(\hat y)-\operatorname{MSE}(0)
+=\overline{\hat y^{\,2}}-2\,\overline{y\hat y},
+\end{equation*}
+where the bars average over funds, days, and seeds. In units of $10^{-4}$, the terms were $0.346$ and $0.088$ for SINDy, versus $0.270$ and $0.068$ for the direct GRU. SINDy's forecasts aligned slightly more with outcomes by the second term, but their larger amplitudes more than offset that gain. On stressed days the SINDy terms grew to $0.694$ and $0.233$, widening the gap.
+
+\paragraph{Learned dynamics.}
+For the validation-selected SINDy seed, the $1\%$ relative threshold marked 48 of 60 entries active across all 15 monomials. At $5\%$, 40 remained. Mean one-step latent squared error was $0.00294$ on validation and $0.00271$ on test. Because adjacent windows share 39 of 40 rows, an identity-transition reference would help interpret this score. Jaccard indices were $0.793$ across the training blocks, $0.780$ between early training and validation, and $0.644$ between late training and validation. This shows partial agreement, and broad support makes overlap easier to obtain. The refits offer limited evidence for a compact, stable equation.
+
+\section{Limitations}
+Four liquid U.S. funds and one held-out interval limit generalization. SPY volatility can miss bond- or gold-specific shocks, and closing data omit news between sessions. Rolling-origin tests on more assets could assess robustness across shifts. A training-mean baseline and forecasts shrunk toward zero could test whether smaller predictions help. An identity update and an unpenalized quadratic model would help isolate the effects of the state update and the penalty. Resampling blocks of dates could quantify sampling uncertainty while preserving dependence across funds and nearby days.
+
+\section{Ethical Considerations}
+Investors who infer a trading opportunity from isolated correct forecasts could take positions that expose them to losses. We report all funds, both regimes, and failed forecasts. The evaluation concerns statistical error and excludes execution prices, costs, and portfolio risk. The project records the data source and checksum. Vendor terms govern access and redistribution \citep{yfinance}.
+
+\section{Conclusion}
+Across 2022--2025, a sparsity-penalized quadratic update narrowly improved MSE over a dense update but did worse than forecasting directly from the GRU state. Zero-return forecasts had lower error in both volatility strata and for every fund. The retained coefficient support was broad. Under these market shifts, the sparse transition added complexity without improving on the direct GRU or zero-return baselines.
+\clearpage
+\begin{thebibliography}{10}
+\small
+
+\bibitem[Aroussi(n.d.)]{yfinance}
+R.~Aroussi.
+\newblock \emph{yfinance documentation}.
+\newblock \href{https://ranaroussi.github.io/yfinance/}{Project documentation}.
+
+\bibitem[Brunton et~al.(2016)]{brunton2016}
+S.~L. Brunton, J.~L. Proctor, and J.~N. Kutz.
+\newblock Discovering governing equations from data by sparse identification of nonlinear dynamical systems.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 113(15):3932--3937, 2016.
+\newblock \href{https://doi.org/10.1073/pnas.1517384113}{doi:10.1073/pnas.1517384113}.
+
+\bibitem[Champion et~al.(2019)]{champion2019}
+K.~Champion, B.~Lusch, J.~N. Kutz, and S.~L. Brunton.
+\newblock Data-driven discovery of coordinates and governing equations.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 116(45):22445--22451, 2019.
+\newblock \href{https://doi.org/10.1073/pnas.1906995116}{doi:10.1073/pnas.1906995116}.
+
+\bibitem[Cho et~al.(2014)]{cho2014}
+K.~Cho, B.~van Merri\"{e}nboer, C.~Gulcehre, D.~Bahdanau, F.~Bougares, H.~Schwenk, and Y.~Bengio.
+\newblock Learning phrase representations using RNN encoder--decoder for statistical machine translation.
+\newblock In \emph{Proceedings of the 2014 Conference on Empirical Methods in Natural Language Processing}, pages 1724--1734, 2014.
+\newblock \href{https://aclanthology.org/D14-1179/}{doi:10.3115/v1/D14-1179}.
+
+\bibitem[Cont(2001)]{cont2001}
+R.~Cont.
+\newblock Empirical properties of asset returns: Stylized facts and statistical issues.
+\newblock \emph{Quantitative Finance}, 1(2):223--236, 2001.
+\newblock \href{https://doi.org/10.1080/713665670}{doi:10.1080/713665670}.
+
+\bibitem[Fischer and Krauss(2018)]{fischer2018}
+T.~Fischer and C.~Krauss.
+\newblock Deep learning with long short-term memory networks for financial market predictions.
+\newblock \emph{European Journal of Operational Research}, 270(2):654--669, 2018.
+\newblock \href{https://doi.org/10.1016/j.ejor.2017.11.054}{doi:10.1016/j.ejor.2017.11.054}.
+
+\bibitem[Gao et~al.(2026)]{gao2026sindyshred}
+M.~L. Gao, J.~P. Williams, and J.~N. Kutz.
+\newblock Sparse identification of nonlinear dynamics and Koopman operators with shallow recurrent decoder networks.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 123(16):e2508144123, 2026.
+\newblock \href{https://doi.org/10.1073/pnas.2508144123}{doi:10.1073/pnas.2508144123}.
+
+\bibitem[Loshchilov and Hutter(2019)]{loshchilov2019}
+I.~Loshchilov and F.~Hutter.
+\newblock Decoupled weight decay regularization.
+\newblock In \emph{International Conference on Learning Representations}, 2019.
+\newblock \href{https://openreview.net/pdf?id=Bkg6RiCqY7}{Conference paper}.
+
+\bibitem[Nguyen et~al.(2024)]{nguyen2024}
+A.~Q. Nguyen, S.~Ha, and H.~Thai.
+\newblock Phase space reconstructed neural ordinary differential equations model for stock price forecasting.
+\newblock In \emph{Pacific Asia Conference on Information Systems}, 2024.
+\newblock \href{https://aisel.aisnet.org/pacis2024/track01_aibussoc/track01_aibussoc/4/}{Conference proceedings}.
+
+\bibitem[Wang and Lera(2026)]{wang2026}
+Y.~Wang and S.~C. Lera.
+\newblock Meta-learning for return prediction in shifting market regimes.
+\newblock \emph{Journal of Financial Markets}, 79:101042, 2026.
+\newblock \href{https://doi.org/10.1016/j.finmar.2025.101042}{doi:10.1016/j.finmar.2025.101042}.
+
+\end{thebibliography}
+\end{document}
