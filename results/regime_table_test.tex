@@ -1,0 +1,16 @@
+\begin{table}
+\caption{Test next-day log-return errors by regime (all 1003, calm 685, stress 318 days). MSE $\times10^4$, mean $\pm$ sd over seeds; $R^2_{oos}$ (\%) relative to the zero-return forecast; directional accuracy in \%.}
+\label{tab:regime_test}
+\begin{tabular}{llllllll}
+\toprule
+ & MSE all & MSE calm & MSE stress & $R^2_{oos}$ all & $R^2_{oos}$ calm & $R^2_{oos}$ stress & Dir. acc. \\
+model &  &  &  &  &  &  &  \\
+\midrule
+zero-return & 1.406 $\pm$ 0.000 & 0.964 $\pm$ 0.000 & 2.359 $\pm$ 0.000 & +0.00 & +0.00 & +0.00 & 53.2 \\
+train-mean & 1.405 $\pm$ 0.000 & 0.963 $\pm$ 0.000 & 2.358 $\pm$ 0.000 & +0.04 & +0.07 & +0.01 & 53.2 \\
+GRU & 1.607 $\pm$ 0.066 & 1.078 $\pm$ 0.042 & 2.745 $\pm$ 0.150 & -14.29 & -11.89 & -16.39 & 50.8 \\
+GRU+MLP & 8.073 $\pm$ 5.924 & 7.462 $\pm$ 5.863 & 9.389 $\pm$ 9.892 & -474.23 & -674.38 & -298.09 & 50.6 \\
+GRU+SINDy & 1.514 $\pm$ 0.071 & 1.035 $\pm$ 0.038 & 2.545 $\pm$ 0.142 & -7.69 & -7.43 & -7.91 & 51.3 \\
+\bottomrule
+\end{tabular}
+\end{table}

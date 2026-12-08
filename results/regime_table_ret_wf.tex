@@ -1,0 +1,19 @@
+\begin{table}
+\caption{Test next-day log-return errors by regime (all 1003, calm 685, stress 318 days). MSE $\times10^4$, mean $\pm$ sd over seeds; $R^2_{oos}$ (\%) relative to the zero-return forecast; directional accuracy in \%.}
+\label{tab:regime_ret_wf}
+\begin{tabular}{llllllll}
+\toprule
+ & MSE all & MSE calm & MSE stress & $R^2_{oos}$ all & $R^2_{oos}$ calm & $R^2_{oos}$ stress & Dir. acc. \\
+model &  &  &  &  &  &  &  \\
+\midrule
+zero-return & 1.406 $\pm$ 0.000 & 0.964 $\pm$ 0.000 & 2.359 $\pm$ 0.000 & +0.00 & +0.00 & +0.00 & 53.2 \\
+persistence & 1.406 $\pm$ 0.000 & 0.964 $\pm$ 0.000 & 2.359 $\pm$ 0.000 & +0.00 & +0.00 & +0.00 & 53.2 \\
+ridge & 1.408 $\pm$ 0.000 & 0.969 $\pm$ 0.000 & 2.353 $\pm$ 0.000 & -0.15 & -0.58 & +0.23 & 50.6 \\
+GRU & 1.408 $\pm$ 0.003 & 0.965 $\pm$ 0.002 & 2.364 $\pm$ 0.007 & -0.18 & -0.15 & -0.21 & 52.3 \\
+GRU+MLP & 1.412 $\pm$ 0.003 & 0.969 $\pm$ 0.003 & 2.365 $\pm$ 0.004 & -0.41 & -0.57 & -0.28 & 51.3 \\
+GRU+NODE & 1.415 $\pm$ 0.004 & 0.971 $\pm$ 0.004 & 2.371 $\pm$ 0.006 & -0.65 & -0.80 & -0.52 & 51.0 \\
+GRU+SINDy & 1.414 $\pm$ 0.005 & 0.972 $\pm$ 0.004 & 2.366 $\pm$ 0.009 & -0.57 & -0.87 & -0.31 & 51.6 \\
+GRU+rSINDy & 1.410 $\pm$ 0.006 & 0.967 $\pm$ 0.004 & 2.364 $\pm$ 0.013 & -0.32 & -0.40 & -0.24 & 51.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
