@@ -30,13 +30,22 @@ and not a bug, and §6 reproduces the same pipeline successfully on a target tha
 | path | what it is |
 |---|---|
 | `latent_dynamics_gru_sindy.ipynb` | the whole experiment, end to end (34 cells, 18 code) |
-| `final_report.tex` / `final_report.pdf` | the report, NeurIPS preprint style |
+| `final_report.tex` / `final_report.pdf` | **the report for this seven-model experiment** (NeurIPS preprint style) |
+| `final_report_short.tex` / `final_report_revised.pdf` | condensed variant of the same study |
+| `report_draft.tex` / `report_draft.pdf` | earlier draft, kept for history |
 | `analysis_extras/` | scripts and figures for the extra analyses (paired block bootstrap, dynamics-off, sparsity curve) |
 | `scripts/eda.py` | standalone data download + exploratory figures |
+| `scripts/report_figures.py` | regenerates the report's data figure |
 | `data/` | cached price panel (git-ignored) and summary statistics |
 | `figs/`, `results/` | figures and result tables written by the notebook |
 | `proposal_final.pdf`, `proposal_revised.tex` | the proposal and its revision |
 | `neurips_2026.sty` | style file |
+
+**Which report to read.** All three describe the same study, but only
+`final_report.tex`/`final_report.pdf` reports the current seven-model configuration with the
+information-content diagnostics (IC, shrinkage, paired bootstrap, dynamics-off, volatility
+control). `final_report_short.tex` is a shorter write-up of the same experiment, and
+`report_draft.tex` predates the extra baselines, so its tables show the earlier three-model run.
 
 ## Reproducing
 
