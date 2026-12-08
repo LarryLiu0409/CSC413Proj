@@ -115,54 +115,15 @@ The encoder uses a dropout probability of zero. From $z_t$, each model uses a di
 
 \begin{figure}[H]
   \centering
-  % Native vector diagram for the one-day SINDy model.
-\begingroup
-\setlength{\unitlength}{0.88pt}
-\rmfamily\small
-\begin{picture}(444,149)
-  % Forecast path.
-  \put(0,94){\color{blue!55!black}\framebox(84,52){%
-    \color{black}\shortstack{\textbf{Input window}\\[3pt]
-      $X_t\in\mathbb{R}^{40\times16}$}}}
-  \put(104,94){\color{blue!55!black}\framebox(96,52){%
-    \color{black}\shortstack{\textbf{GRU encoder}\\[2pt]
-      64 hidden units\\[2pt] affine $64\to4$, $\tanh$}}}
-  \put(232,94){\color{blue!55!black}\framebox(104,52){%
-    \color{black}\shortstack{\textbf{SINDy transition}\\[2pt]
-      $z_t+\Theta(z_t)\Xi$\\[2pt] $\Xi\in\mathbb{R}^{15\times4}$}}}
-  \put(364,94){\color{blue!55!black}\framebox(80,52){%
-    \color{black}\shortstack{\textbf{Forecast head}\\[2pt]
-      affine $4\to4$\\[2pt] $\hat y_{t+1}\in\mathbb{R}^{4}$}}}
-  \put(84,120){\vector(1,0){20}}
-  \put(200,120){\vector(1,0){32}}
-  \put(200,126){\makebox(32,9){$z_t$}}
-  \put(336,120){\vector(1,0){28}}
-  \put(336,126){\makebox(28,9){$\hat z_{t+1}$}}
-
-  % Training-only branches.
-  \put(0,5){\color{black!55}\framebox(125,43){%
-    \color{black}\shortstack{\textbf{Reconstruction}\\[2pt]
-      $D(z_t)$ compared with $x_t$}}}
-  \put(152,5){\color{black!55}\framebox(132,43){%
-    \color{black}\shortstack{\textbf{Shifted window}\\[2pt]
-      $\operatorname{sg}[E_\theta(X_{t+1})]$}}}
-  \put(311,5){\color{black!55}\framebox(133,43){%
-    \color{black}\shortstack{\textbf{Dynamics consistency}\\[2pt]
-      compare both next states}}}
-  {\color{black!55}
-    \multiput(216,76)(0,6){8}{\line(0,1){3}}
-    \multiput(62,76)(6,0){26}{\line(1,0){3}}
-    \multiput(62,56)(0,6){4}{\line(0,1){3}}
-    \put(62,53){\vector(0,-1){5}}
-    \multiput(350,76)(0,6){8}{\line(0,1){3}}
-    \multiput(350,76)(6,0){5}{\line(1,0){3}}
-    \multiput(377,56)(0,6){4}{\line(0,1){3}}
-    \put(377,53){\vector(0,-1){5}}
-    \multiput(284,26)(6,0){4}{\line(1,0){3}}
-    \put(306,26){\vector(1,0){5}}}
-\end{picture}
-\endgroup\space
-  \caption{Sparse-transition GRU. Solid arrows carry the forecast from the 40-day input to four returns. Gray dashed arrows mark training supervision. The encoder processes the shifted window with shared weights and stops gradients on that target branch. The reconstruction decoder uses $z_t$ to predict the final input feature vector $x_t$.}
+  \includegraphics[width=1\linewidth]{model_architecture_clean.png}
+  \caption{GRU+SINDy architecture for next-day ETF log-return forecasting.
+Solid arrows trace the forecast from a 40-day window with $d_x=16$
+features per day through the four-dimensional GRU state and its 15-term
+polynomial update to forecasts for SPY, QQQ, TLT, and GLD. Dashed arrows
+show training-only paths. The shared encoder's shifted-window target is
+detached. Reconstruction of the final input vector was enabled for all
+learned models ($\lambda_r=10^{-4}$). The sparsity penalty is the mean
+absolute value of the 60 coefficients, as specified in Eq.~\eqref{eq:trainloss}.}
   \label{fig:architecture}
 \end{figure}
 
@@ -178,7 +139,6 @@ The sparse identification of nonlinear dynamics (SINDy) variant forms a row $\Th
 \paragraph{Parameter budget.}
 The GRU, projection, forecast head, and reconstruction decoder contribute 15,744, 260, 20, and 80 trainable parameters, respectively. This gives 16,104 total for the direct GRU, 16,396 for GRU+MLP, and 16,164 for GRU+SINDy. The increments account for the difference in parameter count.
 
-\newpage
 \subsection{Training, selection, and diagnostics}
 \label{sec:training}
 
