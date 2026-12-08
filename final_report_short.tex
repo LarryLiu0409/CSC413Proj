@@ -1,0 +1,626 @@
+\documentclass{article}
+
+% NeurIPS 2026 preprint style, named project team (final report, condensed ~8 pages).
+\usepackage[preprint]{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{courier}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\MSE}{\mathrm{MSE}}
+\newcommand{\vy}{\mathbf{y}}
+\newcommand{\vXi}{\boldsymbol{\Xi}}
+\newcommand{\Xhat}{\hat{z}}
+\newcommand{\yhat}{\hat{\vy}}
+\newcommand{\Lpred}{\mathcal{L}_{\mathrm{pred}}}
+\newcommand{\Ldyn}{\mathcal{L}_{\mathrm{dyn}}}
+\newcommand{\Lrec}{\mathcal{L}_{\mathrm{rec}}}
+
+\title{Sparse Latent Dynamics for Financial Forecasting under Market Shifts:\\
+A Controlled Evaluation and a Negative Result}
+
+\author{%
+  Zhijie Jiang \\ \texttt{jian1223} \And
+  Boyu Song \\ \texttt{songboy3} \And
+  Shuo Liu \\ \texttt{liushu70} \And
+  Yanming Zhao \\ \texttt{zhaoy439}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+We test whether replacing a recurrent forecast head with an explicit \emph{latent dynamical
+system}---a low-dimensional state with a learned one-day transition, optionally sparse in a
+polynomial or Fourier basis---improves next-day return forecasts for four liquid exchange-traded
+funds (ETFs). Seven models share features, chronological splits and training rule, and differ only
+in the encoder (gated recurrent unit, GRU, or Transformer) and the transition (none, dense
+multilayer perceptron, MLP, sparse polynomial, sparse Fourier, or neural ordinary differential
+equation, ODE). On 2022--2025 every learned model has \emph{higher} mean squared error (MSE) than a
+zero-return forecast ($1.417$--$1.728$ versus $1.406\times10^{-4}$) and lower directional accuracy
+than the share of up-days ($50.0$--$51.1\%$ versus $53.2\%$). Diagnostics argue against a
+pipeline-wide implementation failure, though not against every error specific to the return task:
+the excess error is largely explained by forecast size rather than knowledge; the GRU models carry
+a small but detectable signal (information coefficient, the forecast--outcome correlation,
+$\approx0.04$--$0.05$) but over-bet it five- to eight-fold; switching the sparse transition off at
+inference leaves test MSE essentially unchanged; and the same pipeline predicts realized variance
+about $26\%$ better than a persistence benchmark. Sparsity needs a proximal $\ell_1$ step (a soft
+threshold that zeroes small coefficients after each update); with it, 44 of 60 coefficients can be
+removed at unchanged error. The evaluation is exploratory, as the test period was revisited during
+analysis, and yields three measurement cautions.
+\end{abstract}
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Introduction}
+
+Financial return predictability shifts with volatility, monetary conditions and cross-asset
+relationships, so a sequence model that fits history well may generalize poorly. Recurrent
+networks learn nonlinear patterns from sequences \citep{hochreiter1997,fischer2018} but can
+fit relationships that do not persist. \emph{Sparse identification of nonlinear dynamics}
+(SINDy) \citep{brunton2016} offers a complementary bias: it assumes the state's evolution can
+be written as a weighted sum of a few terms chosen from a library of simple candidate
+functions (e.g.\ $1, z_1, z_1z_2, \dots$), with most weights forced to zero so the learned
+rule is short and readable. Our question is whether such a sparse \emph{latent transition}
+(a rule mapping today's compressed market state to tomorrow's) is a useful inductive bias
+relative to a comparable gated recurrent unit (GRU), particularly in volatile periods.
+
+We built one pipeline in which features, splits, latent size, forecast head, optimiser and
+stopping rule are fixed and only the encoder (GRU or Transformer) and the transition vary, giving
+seven models trained with three seeds each. The first result was puzzling: every model had a
+\emph{larger} test MSE than predicting zero, and directional accuracy was near $50\%$ while
+``always up'' scored $53.2\%$. Either the market is unpredictable here or our models are broken.
+The rest of the report separates these readings with four diagnostics: how large the forecasts
+are, how much information they carry, what happens when the transition is switched off, and a
+positive control on volatility, a target with known signal.
+
+\paragraph{Task.}
+At the close of day $t$ the input is a $40\times16$ window of daily features for four ETFs and the
+output is the vector of their four next-day log returns; sequence models fit because the input is
+an ordered history whose relevant summary (the market state) must be learned rather than specified.
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Background and related work}
+
+GRUs \citep{cho2014} and long short-term memory (LSTM) networks \citep{hochreiter1997,fischer2018}---%
+recurrent networks whose learned gates decide what to keep from earlier days---are standard
+financial sequence encoders; Transformers \citep{vaswani2017} replace recurrence with
+self-attention. SINDy \citep{brunton2016} has been combined with autoencoders that learn latent
+coordinates and equations jointly \citep{champion2019} and with shallow recurrent decoders
+\citep{gao2026sindyshred}, so recurrent-plus-SINDy is not new; we test its usefulness on
+nonstationary financial data. Alternative latent-dynamics models are neural ODEs \citep{chen2018},
+which learn and integrate a continuous-time velocity field (applied to stocks by
+\citet{nguyen2024}; we include one as a comparison), and Koopman methods \citep{lusch2018}, which
+learn coordinates in which the dynamics are a single linear map (not tested here).
+\citet{wang2026} study return prediction under shifting regimes. Daily return predictability is
+known to be weak: out-of-sample $R^2$ for equity-premium forecasts is often negative
+\citep{welch2008,campbell2008}, and machine-learning return studies work at monthly horizons for
+this reason \citep{gu2020}. Sparse regression is normally solved with proximal or coordinate-wise
+solvers \citep{tibshirani1996}, which matters for our sparsity finding. For significance we compare
+paired per-day loss differences as in \citet{diebold1995}, but take intervals from a moving-block
+bootstrap that respects serial dependence \citep{kunsch1989}.
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Data}
+
+\paragraph{Assets, features and targets.}
+We use daily adjusted closes and volumes from Yahoo Finance (\texttt{yfinance}) for SPY (US
+large-cap equity), QQQ (Nasdaq-100), TLT (long-term Treasuries) and GLD (gold), from 4 January
+2010 to 31 December 2025: 4{,}023 daily log returns with no missing prices. For each ETF we
+compute four \emph{causal} features (known at the close of day $t$): the log return
+$r_t=\log(P_t/P_{t-1})$; 20-day realized volatility
+$\mathrm{vol}_{20}=\mathrm{sd}(r_{t-19},\dots,r_t)\sqrt{252}$ (annualized, since a US trading
+year has about 252 days and volatility scales with the square root of time); 20-day momentum
+$\sum_{k=0}^{19}r_{t-k}$; and relative volume $\log(V_t/\overline{V}_{t-19:t})$. This gives
+16 features per day, standardized with training-set statistics and clipped at $|z|\le3.56$
+(the training $99.5$th percentile). The input is a 40-day window
+$X_t\in\R^{40\times16}$ and the target the four next-day log returns $\vy_{t+1}\in\R^4$. For
+a horizon check (Section~\ref{sec:limits}) the target is instead the $H$-day forward log return
+$\log(P_{t+H}/P_t)$ with $H=5$.
+
+\paragraph{Chronological splits and leakage control.}
+Train is 2010--2019, validation 2020--2021 and test 2022--2025. A sample belongs to the split of
+the day it \emph{predicts}; its input window may reach back into the previous split (those days
+are known at prediction time), but a label may never straddle a boundary, and windows without
+full history are dropped. This leaves 2{,}456 / 505 / 1{,}003 samples. All hyperparameters and
+checkpoints are chosen on validation only.
+
+\paragraph{Regimes and temporal structure.}
+We label each forecast day \emph{stressed} if SPY's 20-day realized volatility exceeds
+$17.4\%$, the 80th percentile on training days, and \emph{calm} otherwise; the label is used
+only to group errors, never as an input. Stressed days make up $19.7\%$ of train, $35.6\%$ of
+validation and $31.7\%$ of test (Figure~\ref{fig:vol}). Two autocorrelation facts frame the study. The lag-1
+autocorrelation of SPY returns is about $-0.10$, so today's direction says little about
+tomorrow's; the autocorrelation of \emph{absolute} returns is about $0.31$ and stays positive
+over 30 lags, i.e.\ large moves cluster in time (``volatility clustering'',
+Figure~\ref{fig:acf}). A sequence model
+can therefore summarize the current \emph{level of turbulence}, but that does not imply the
+\emph{direction} is predictable---the distinction behind all our results.
+
+\begin{figure}[t]
+  \centering
+  \begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figs/report_fig_vol.png}
+    \caption{SPY trailing 20-day realized volatility. The dashed line is the stress threshold
+    ($17.4\%$); about a third of the test period lies above it.}
+    \label{fig:vol}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figs/report_fig_acf.png}
+    \caption{Autocorrelation of SPY daily returns and absolute returns, lags 1--30. Signed
+    returns are nearly uncorrelated while their size persists, so volatility is predictable and
+    direction is not.}
+    \label{fig:acf}
+  \end{minipage}
+\end{figure}
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Model architecture}
+
+All models share the interface
+$X_t \mapsto z_t = E_\theta(X_t)\in\R^4 \mapsto \Xhat_{t+1} \mapsto \yhat_{t+1}$
+(Figure~\ref{fig:architecture}). The \emph{latent state} $z_t$ is a four-number summary of the
+window that the transition is meant to advance by one day.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figs/model_architecture_clean.png}
+  \caption{Pipeline of the focal \texttt{GRU+SINDy} model. Solid arrows form the inference
+  path; the shaded area holds the training-only losses of eq.~\eqref{eq:loss}. White boxes are
+  data, blue boxes are learned modules and orange boxes are losses. The other six models change
+  only the transition and/or the encoder (Table~\ref{tab:zoo}).}
+  \label{fig:architecture}
+\end{figure}
+
+\paragraph{Encoders.}
+The GRU encoder runs one 64-unit recurrent layer over the window and maps its final hidden state
+linearly to $\R^4$ followed by $\tanh$, so $|z|\le1$, which keeps every polynomial or Fourier
+library term bounded. The Transformer encoder projects each day to 64 dimensions, adds a learned
+positional embedding (maximum length 64), applies two attention layers with layer normalization
+before each sub-layer (4 heads, feed-forward width 128, Gaussian error linear unit (GELU)
+activation, dropout $0.1$), and uses the final token with the same projection and $\tanh$.
+
+\paragraph{Transitions.}
+\emph{Identity} sets $\Xhat_{t+1}=z_t$ (no dynamics; the direct baseline). \emph{Dense} uses a
+residual MLP $\Xhat_{t+1}=z_t+F_\phi(z_t)$, $4\to32\to4$, initialized near the identity.
+\emph{Sparse polynomial} (SINDy) uses $\Xhat_{t+1}=z_t+\Theta(z_t)\vXi$, where the library
+$\Theta(z)\in\R^{15}$ holds a constant, the four coordinates and the ten distinct quadratic
+products, and $\vXi\in\R^{15\times4}$ (60 coefficients, initialized at zero) says how much each
+library term contributes to each coordinate's change; sparsity means most of $\vXi$ is zero.
+\emph{Sparse Fourier} swaps in $\Theta_F(z)\in\R^{25}$: a constant plus $\sin(k\pi z_i)$ and
+$\cos(k\pi z_i)$ for $k=1,2,3$, which can express periodic dependencies monomials cannot.
+\emph{Neural ODE} treats the state as moving continuously:
+$\Xhat_{t+1}=z_t+\int_t^{t+1}f_\phi(z)\,ds$ with a small network $f_\phi$ giving the velocity,
+and the integral computed numerically by four steps of the fourth-order Runge--Kutta method
+(RK4), a standard accurate integrator, so no solver package is needed.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Model zoo. All share lookback 40, latent size 4, batch 64 and a linear head
+$\R^4\to\R^4$. $\lambda_d$ weights the dynamics-consistency loss and $\lambda_s$ the $\ell_1$
+sparsity penalty; both are chosen on validation MSE (seed 0) and then frozen.}
+\label{tab:zoo}
+\begin{tabular}{lllrr}
+\toprule
+model & encoder & transition & params & $(\lambda_d,\ \lambda_s)$ \\
+\midrule
+\texttt{GRU} & GRU (64) & identity & 16{,}104 & $(0,0)$ \\
+\texttt{GRU+MLP} & GRU (64) & dense MLP (32) & 16{,}396 & $(10^{-2},0)$ \\
+\texttt{GRU+SINDy} & GRU (64) & polynomial, 15 terms & 16{,}164 & $(10^{-2},10^{-2})$ \\
+\texttt{GRU+Fourier} & GRU (64) & Fourier, 25 terms & 16{,}204 & $(10^{-2},10^{-2})$ \\
+\texttt{GRU+ODE} & GRU (64) & RK4, 4 sub-steps & 16{,}396 & $(10^{-4},0)$ \\
+\texttt{Transformer} & Transformer (2 layers) & identity & 72{,}616 & $(0,0)$ \\
+\texttt{Transformer+SINDy} & Transformer (2 layers) & polynomial, 15 terms & 72{,}676 & $(10^{-2},10^{-2})$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Objective and training.}
+Every model minimizes
+\begin{equation}
+\mathcal{L} = \underbrace{\MSE(\yhat_{t+1},\vy_{t+1})}_{\Lpred}
+ + \lambda_d\underbrace{\|\mathrm{sg}(E_\theta(X_{t+1}))-\Xhat_{t+1}\|_2^2}_{\Ldyn}
+ + \lambda_s\|\vXi\|_1 + \lambda_r\Lrec .
+\label{eq:loss}
+\end{equation}
+$\Ldyn$ (\emph{dynamics consistency}) asks the predicted state to match what the encoder
+actually produces from tomorrow's window, which is what makes the transition a model of
+dynamics rather than an extra layer. $\mathrm{sg}(\cdot)$ is a stop-gradient: the next
+encoding is treated as a fixed target, so in each update no gradient flows through the target
+branch. This alone does not stop the latent state from degenerating (e.g.\ to a constant, which
+would make $\Ldyn$ trivially zero); what pushes against that is the prediction loss, which needs
+an informative $z_t$.
+$\Ldyn$ is skipped for identity models and for the last sample of each split; $\|\vXi\|_1$
+applies only to the sparse transitions; and a small linear-decoder reconstruction term
+$\Lrec$ of the last feature row ($\lambda_r=10^{-4}$) is present for all models. We train with
+AdamW \citep{loshchilov2019} (learning rate $10^{-3}$, weight decay $10^{-2}$), gradient
+clipping at norm 1, up to 80 epochs with early stopping (patience 12) on validation MSE, and
+grids $\lambda_d\in\{10^{-4},10^{-3},10^{-2}\}$, $\lambda_s\in\{10^{-2},\dots,10^{1}\}$; seeds
+0, 1, 2. Runs used PyTorch 2.14.1 (CUDA 13.0) on one Tesla T4 GPU (14--23 minutes per full pass).
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Results}
+\label{sec:results}
+
+\paragraph{Metrics.}
+All numbers are on the 2022--2025 test set ($1{,}003$ days $\times$ 4 assets), as mean $\pm$
+s.d.\ over three seeds. The baseline is the \emph{zero-return} forecast, what an
+information-free forecaster should say. We report MSE; directional accuracy (DA), the share of
+forecasts with the right sign, against the \emph{up-rate} ($53.2\%$, what ``always up'' scores);
+out-of-sample $R^2=1-\MSE/\MSE_{\text{baseline}}$, negative when a model is worse than the
+baseline; and the \emph{information coefficient} (IC), the forecast--return correlation, which
+ignores scale and so measures direction, not size. \emph{Amplitude}
+$=\mathbb{E}[\yhat^2]/\mathbb{E}[\vy^2]$ measures how far a model moves from ``no opinion''
+(forecast means are tiny, so it is essentially a variance ratio); in Table~\ref{tab:headline} and
+Figure~\ref{fig:amplitude} it is computed on the \emph{seed-averaged} forecast. \emph{Shrinkage}
+rescales a forecast toward the baseline, $b+\alpha(\yhat-b)$, with $\alpha^\ast$ fitted on
+validation and applied once to test: $\alpha^\ast=1$ means correctly scaled, $\alpha^\ast<1$
+over-betting, and $\alpha^\ast=0$ no usable information.
+
+\paragraph{Nothing beats the baseline.}
+Table~\ref{tab:headline} gives the headline. All seven models have $R^2<0$: the best
+(\texttt{Transformer}) is $0.8\%$ worse than predicting zero and the worst (\texttt{GRU+ODE})
+$23\%$ worse. DA is $50.0$--$51.1\%$ against an up-rate of $53.2\%$.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Test performance, 2022--2025. MSE in $10^{-4}$; $R^2$ vs.\ the zero-return baseline; IC
+mean $\pm$ s.d.\ over seeds; $\alpha^\ast$ validation-fitted shrinkage and the resulting test gain;
+amplitude of the seed-averaged forecast. IC, $\alpha^\ast$, gain and amplitude come from a second
+run of the same protocol (GPU training is not bitwise reproducible); MSE moves by at most $1.4\%$
+between runs, always less than one seed s.d.}
+\label{tab:headline}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+model & MSE & val MSE & $R^2$ & IC & $\alpha^\ast$ & gain (\%) & amplitude \\
+\midrule
+zero-return (baseline) & $1.406$ & $2.058$ & $0$ & -- & -- & -- & $0$ \\
+\texttt{GRU} & $1.608\pm0.054$ & $2.200$ & $-0.144$ & $0.050\pm0.021$ & $0.18$ & $-0.13$ & $0.105$ \\
+\texttt{GRU+MLP} & $1.672\pm0.100$ & $2.340$ & $-0.189$ & $0.048\pm0.007$ & $0.13$ & $-0.16$ & $0.127$ \\
+\texttt{GRU+SINDy} & $1.611\pm0.068$ & $2.196$ & $-0.146$ & $0.045\pm0.015$ & $0.20$ & $-0.17$ & $0.101$ \\
+\texttt{GRU+Fourier} & $1.584\pm0.041$ & $2.199$ & $-0.127$ & $0.044\pm0.014$ & $0.17$ & $+0.13$ & $0.103$ \\
+\texttt{GRU+ODE} & $1.728\pm0.107$ & $2.391$ & $-0.229$ & $0.039\pm0.012$ & $0.12$ & $-0.47$ & $0.117$ \\
+\texttt{Transformer} & $1.417\pm0.007$ & $2.064$ & $-0.008$ & $0.011\pm0.015$ & $0.35$ & $+0.01$ & $0.008$ \\
+\texttt{Transformer+SINDy} & $1.419\pm0.009$ & $2.067$ & $-0.009$ & $0.023\pm0.022$ & $0.40$ & $+0.10$ & $0.008$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\paragraph{Why MSE ranks the models this way: forecast amplitude.}
+Since the baseline predicts $b=0$, with $m_{\hat y}$ and $m_y$ the means of forecast and target,
+\begin{equation}
+\MSE(\yhat)-\MSE(b)\;=\;\underbrace{\mathrm{var}(\yhat)}_{\text{the bet}}\;-\;2\,\underbrace{\mathrm{cov}(\yhat,\vy)}_{\text{what is recovered}}\;+\;\underbrace{m_{\hat y}^2-2m_{\hat y}m_y}_{\text{bias}} .
+\label{eq:decomp}
+\end{equation}
+Forecast means are of order $10^{-4}$, so the bias term is negligible (at most $0.4\%$ of the
+baseline MSE for \texttt{GRU} and \texttt{GRU+MLP}); with no covariance a forecast adds its own
+size, $\MSE/\MSE_{\text{baseline}}=1+\text{amplitude}$ (dashed line in
+Figure~\ref{fig:amplitude}). The Transformers lie on it. The GRU models appear $0.02$--$0.11$
+above it only because the plotted amplitude is that of the seed-averaged forecast, in which the
+seeds' bets partly cancel, while MSE is averaged over single seeds: per seed, \texttt{GRU} has
+amplitude $0.192$ (\texttt{GRU+MLP} $0.235$) and sits slightly \emph{below} the line
+($1.144=1+0.192-0.048$), the gap being the small covariance it recovers. Either way the excess
+error is set by forecast size, not knowledge. The seed-averaged Transformer forecasts are about
+$13\times$ smaller than the GRUs' ($0.008$ vs.\ $0.10$--$0.13$): they are closest to the baseline
+because they say almost nothing, not because they predict better.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figs/report_fig_amplitude.png}
+  \caption{Mean per-seed test MSE relative to the baseline against the amplitude of the
+  seed-averaged forecast; dashed line $1+\text{amplitude}$ (eq.~\eqref{eq:decomp}, zero
+  covariance). The GRU points sit above it only because seed averaging shrinks the plotted
+  amplitude.}
+  \label{fig:amplitude}
+\end{figure}
+
+\paragraph{Is there any information?}
+Yes, a little. The GRU models reach IC $=0.039$--$0.050$ and their day-block bootstrap intervals
+exclude zero; the plain Transformer's IC ($0.011$) does not. The shrinkage tells the same story
+from the other side: the GRU family needs $\alpha^\ast=0.12$--$0.20$, i.e.\ its forecasts are
+five to eight times too large. After shrinkage, test gains for the GRU family are $-0.47\%$ to
+$+0.13\%$ with seed s.d.\ of $0.16$--$0.76$ points---indistinguishable from zero. There is a small signal, too small to
+pay for the variance spent betting on it.
+
+\paragraph{Calm versus stressed markets.}
+Errors are about $2.5\times$ larger on stressed days for every model (\texttt{GRU}: $1.079$ calm
+vs.\ $2.747$ stressed; baseline $0.964$ vs.\ $2.359$), a property of the target. Ranking and
+calm/stress gap are essentially the same for all seven models, and none beats the up-rate in
+either regime (DA $49.8$--$51.7\%$ vs.\ $53.9\%$ calm, $51.6\%$ stressed). The sparse transition
+gains no advantage in turbulent markets, where the proposal expected it to matter most.
+
+\paragraph{Are the differences real? Paired block bootstrap.}
+To test whether model A beats B we resample the per-day squared-error \emph{difference} in
+contiguous 20-day blocks rather than single days (a moving-block bootstrap, $B=2{,}000$), so the
+interval respects volatility clustering. The test uses each model's \emph{seed-averaged} forecast
+(a three-seed ensemble), so $\Delta\MSE$ is not the difference of the per-seed means in
+Table~\ref{tab:headline}: \texttt{GRU+Fourier} has the lower per-seed mean ($1.584$ vs.\ $1.608$)
+yet its ensemble is slightly worse ($+0.007$). No transition variant differs significantly from
+\texttt{GRU} (Table~\ref{tab:bootstrap}); the focal sparse polynomial gives $\Delta\MSE=+0.002$,
+interval $[-0.013,+0.014]$, $p=0.76$. Only the Transformer encoders differ significantly, and
+Figure~\ref{fig:amplitude} attributes this to smaller amplitude, not more information (their IC
+is lower).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Paired 20-day block bootstrap of the test MSE difference against \texttt{GRU} on
+seed-averaged forecasts ($10^{-4}$; positive means worse than \texttt{GRU}).}
+\label{tab:bootstrap}
+\begin{tabular}{lrrrc}
+\toprule
+comparison & $\Delta\MSE$ & 95\% interval & $p$ & significant \\
+\midrule
+\texttt{GRU+MLP} $-$ \texttt{GRU} & $+0.035$ & $[-0.026,+0.092]$ & $0.24$ & no \\
+\texttt{GRU+SINDy} $-$ \texttt{GRU} & $+0.002$ & $[-0.013,+0.014]$ & $0.76$ & no \\
+\texttt{GRU+Fourier} $-$ \texttt{GRU} & $+0.007$ & $[-0.020,+0.032]$ & $0.59$ & no \\
+\texttt{GRU+ODE} $-$ \texttt{GRU} & $+0.028$ & $[-0.029,+0.083]$ & $0.30$ & no \\
+\texttt{Transformer} $-$ \texttt{GRU} & $-0.074$ & $[-0.142,-0.010]$ & $0.024$ & yes \\
+\texttt{Transformer+SINDy} $-$ \texttt{GRU} & $-0.078$ & $[-0.146,-0.015]$ & $0.014$ & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Is the learned transition actually used?}
+A component can be present yet ignored. We replace each trained model's transition by the
+identity at inference only (Table~\ref{tab:dynamics}), and compare the \emph{one-step latent
+error}---the distance from the predicted $\Xhat_{t+1}$ to the encoder's actual $z_{t+1}$---with
+that of predicting ``tomorrow's state equals today's''.
+
+For the sparse transitions the learned displacement is negligible
+($\|\Xhat_{t+1}-z_t\|^2\le2\times10^{-6}$), removing it leaves test MSE unchanged
+(\texttt{GRU+SINDy} $\Delta=-0.0004$, $p=0.06$), and the latent error equals the identity's to
+three digits: the architecture allows a transition, but the objective does not reward one. Because
+many forecasts lie near zero (especially the Transformer's), the tiny displacement still flips the
+sign of $0.5\%$, $2.3\%$ and $8.8\%$ of forecasts (\texttt{GRU+SINDy}, \texttt{GRU+Fourier},
+\texttt{Transformer+SINDy}) without measurably changing error. The dense and ODE transitions are
+worse: their displacements are three to six orders of magnitude larger ($0.0053$ and $0.152$), yet
+their latent error \emph{exceeds} the identity's ($0.0056$ and $0.153$ vs.\ $0.0003$). They push
+the state where the encoder does not follow and the head compensates, so removing them destroys
+the forecasts (MSE $1.81\to36.5$ and $1.88\to183.9$); this is why \texttt{GRU+ODE} has the worst
+test error.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Dynamics-in-use diagnostic (test, seed 0). ``On/off'': trained model vs.\ the same model
+with its transition replaced by the identity at inference; $\Delta$ (off minus on, $10^{-4}$) with
+block-bootstrap 95\% interval; ``flip'': share of forecasts whose sign changes; last two columns:
+one-step latent error of the identity and of the learned transition. Single-seed values: seed 0
+of \texttt{Transformer+SINDy} ($1.405$) is marginally below the baseline ($1.406$), but its
+three-seed mean ($1.419$) is above it.}
+\label{tab:dynamics}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrcrr}
+\toprule
+model & MSE on & MSE off & $\Delta$ [95\%] & $p$ & flip & latent err.\ identity & learned \\
+\midrule
+\texttt{GRU+MLP} & $1.809$ & $36.475$ & $+34.7\,[33.9,35.5]$ & $<0.001$ & $51.9\%$ & $0.00030$ & $0.00556$ \\
+\texttt{GRU+SINDy} & $1.526$ & $1.526$ & $-0.0004\,[-0.0007,0.0002]$ & $0.061$ & $0.5\%$ & $0.00019$ & $0.00019$ \\
+\texttt{GRU+Fourier} & $1.539$ & $1.540$ & $+0.0012\,[0.0000,0.0023]$ & $0.042$ & $2.3\%$ & $0.00017$ & $0.00017$ \\
+\texttt{GRU+ODE} & $1.878$ & $183.919$ & $+182.0\,[179.4,184.8]$ & $<0.001$ & $45.5\%$ & $0.00029$ & $0.15267$ \\
+\texttt{Transformer+SINDy} & $1.405$ & $1.406$ & $+0.0016\,[-0.0002,0.0033]$ & $0.082$ & $8.8\%$ & $0.00002$ & $0.00002$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\paragraph{Does the sparsity penalty ever select terms?}
+The proposal asks how many library terms SINDy retains. Under AdamW none are ever removed: for
+\texttt{GRU+SINDy} (seed 0), from $\lambda_s=10^{-2}$ to $10^{1}$, no coefficient becomes exactly
+zero, because a gradient step on $|\xi|$ moves a coefficient by a fixed-size step and overshoots
+back and forth around zero. Lasso solvers instead use a \emph{proximal} (soft-thresholding) step:
+after each update, coefficients with $|\xi|<\eta\lambda_s$ ($\eta$ the learning rate) are set
+exactly to zero and the rest shrunk by that amount. With it, sparsity is reachable and free: at
+$\lambda_s=0.03$, 44 of 60 coefficients are zero at unchanged validation and test error ($2.170$
+vs.\ $2.169$; $1.527$ vs.\ $1.526$); larger weights zero all 60, turning the transition into the
+identity, with the lowest test MSE ($1.5231$). Since the transition does almost nothing
+(Table~\ref{tab:dynamics}), deleting most of it cannot hurt.
+
+
+\paragraph{Positive control: the same pipeline predicts volatility.}
+A negative result is only meaningful if the pipeline can succeed somewhere. We rerun it unchanged
+on a target with known signal, the next-day log squared return $\log(r_{t+1}^2+10^{-8})$ (a noisy
+proxy for tomorrow's variance, standardized on training data), against a \emph{persistence}
+baseline (tomorrow's variance equals the trailing 20-day realized variance). Every model beats
+persistence by $25.5$--$26.6\%$ (Table~\ref{tab:vol}), with IC $0.23$--$0.28$, all intervals far
+from zero, and no train--test gap ($R^2_{\text{train}}=0.33$--$0.34$ vs.\
+$R^2_{\text{test}}=0.24$--$0.26$). The recurrent encoder now beats the Transformer, consistent with
+volatility clustering being a short-memory effect. So features, splits, early stopping and
+evaluation can learn, suggesting the return result reflects the target rather than the code; even
+here the transition variants match the direct encoder ($0.878$ vs.\ $0.880$).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Positive control on next-day log squared return. Baseline is 20-day persistence (test
+MSE $1.191$); IC with day-block bootstrap 95\% interval; gain after validation-fitted shrinkage. \texttt{GRU+MLP}, \texttt{GRU+Fourier} and \texttt{GRU+ODE} lie within $0.002$ of \texttt{GRU}.}
+\label{tab:vol}
+\begin{tabular}{lrrrr}
+\toprule
+model & test MSE & $R^2_{\text{test}}$ & IC [95\% CI] & gain (\%) \\
+\midrule
+persistence (baseline) & $1.191$ & $0$ & -- & -- \\
+\texttt{GRU} & $0.880$ & $+0.261$ & $0.277\,[0.240,0.314]$ & $+26.6\pm0.1$ \\
+\texttt{GRU+SINDy} & $0.878$ & $+0.263$ & $0.279\,[0.244,0.313]$ & $+26.6\pm0.1$ \\
+\texttt{Transformer} & $0.909$ & $+0.237$ & $0.228\,[0.192,0.262]$ & $+25.5\pm1.3$ \\
+\texttt{Transformer+SINDy} & $0.901$ & $+0.244$ & $0.242\,[0.202,0.274]$ & $+25.8\pm0.6$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Discussion}
+
+\paragraph{What the negative result is.}
+We detect no improvement from a sparse latent transition on next-day returns for these ETFs. This
+is absence of evidence, not proof of no effect: for \texttt{GRU+SINDy} the 95\% interval
+$[-0.013,+0.014]\times10^{-4}$ (Table~\ref{tab:bootstrap}) still allows a gain or loss of about
+$1\%$ of the baseline MSE. Nor do the results show that the market is unpredictable in every sense
+or that sparse dynamics are useless: at a daily horizon the transition form is not the binding
+constraint---the information in the target and the calibration of the forecast are.
+
+\paragraph{Three measurement cautions.}
+(1) On daily returns, MSE differences mostly measure forecast amplitude (eq.~\eqref{eq:decomp}):
+the one significant improvement, the Transformer's, came with $13\times$ smaller amplitude and
+\emph{lower} IC, a variance effect that vanishes after shrinkage. Directional accuracy fails the
+other way: a near-zero forecaster loses to ``always up'' whenever the up-rate exceeds $50\%$.
+Reporting IC and the shrinkage factor alongside the loss fixes both. (2) $\ell_1$ under AdamW
+produced no exact zeros in any setting we tried; ``number of retained terms'' from such a fit is a
+shrinkage artefact. (3) A transition can exist, have a plausible parameter count and still be
+unused; switching it off at inference and comparing latent errors with the identity separates ``no
+dynamics'' from ``dynamics that were not learned''.
+
+\paragraph{Why the dense and ODE transitions misbehave.}
+One plausible explanation: the consistency loss only asks the transition to predict the encoder's
+own next encoding, itself noisy; when that target is nearly unpredictable, moving the state a lot
+and letting the head undo it may be a cheap way to lower the total loss, and the ODE's four
+integration sub-steps let the state drift further. We did not test this directly; if it holds,
+consistency should be paired with a displacement penalty or a stability constraint.
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Limitations}
+\label{sec:limits}
+
+The 2022--2025 test period was inspected repeatedly while developing the diagnostics, and the
+horizon and volatility experiments came afterwards, so results are \emph{exploratory}; a
+confirmatory claim needs walk-forward evaluation or an untouched hold-out year. The panel is small
+and correlated (SPY--QQQ correlation $0.90$ calm, $0.95$ stressed), effectively closer to two
+series than four, which lowers power; a five-day horizon did not help ($R^2\approx-0.05$, IC
+indistinguishable from zero). Features, latent size $m=4$ and libraries were fixed a priori, the
+models are deliberately small, and all optimize MSE, so a scale-invariant or directional loss
+might rank transitions differently. There is no transaction-cost or portfolio analysis, hence no
+economic claim.
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Ethical considerations}
+
+Historical market prediction can be mistaken for investment advice. This is a methodological
+comparison, not a trading strategy: no model beats a zero-return forecast, and the best
+constructed improvement is economically negligible. Retrospective evaluation overstates usefulness
+through data selection, survivorship of the chosen ETFs and changing conditions. We report the
+negative result with its uncertainty and attach no economic meaning to the near-zero SINDy
+coefficients. Yahoo Finance can revise prices retroactively, so we store a checksum of the
+downloaded panel; code, splits and seeds are fixed for reproduction.
+
+% ═══════════════════════════════════════════════════════════════════════════
+\section{Conclusion}
+
+We asked whether a sparse latent transition improves next-day return forecasts relative to a
+direct GRU. In this exploratory evaluation on 2022--2025 we detect no such improvement: every model
+is worse than a zero-return forecast in MSE and than the up-rate in direction, and no transition
+differs significantly from the direct GRU, though the intervals allow effects of about $1\%$ either
+way. The diagnostics establish what happened more firmly than why: excess error tracks forecast
+size rather than information; the GRU models hold a small real signal but over-bet it five- to
+eight-fold; sparse transitions are a no-op in MSE terms, while dense and ODE transitions learn
+displacements the head must undo (our explanation is plausible but untested); $\ell_1$ under AdamW
+shrinks but never selects; and the same pipeline beats persistence on volatility by about $26\%$.
+At daily frequency volatility, not direction, is the predictable component, so latent-dynamics
+priors should be tested where there is signal, and claims about an inductive bias need a
+scale-free information measure and evidence that the component is actually used.
+
+\begin{thebibliography}{9}
+\small
+
+\bibitem[Brunton et al.(2016)]{brunton2016}
+S.~L. Brunton, J.~L. Proctor, and J.~N. Kutz. Discovering governing equations from data by
+sparse identification of nonlinear dynamical systems. \emph{Proceedings of the National
+Academy of Sciences}, 113(15):3932--3937, 2016.
+
+\bibitem[Campbell and Thompson(2008)]{campbell2008}
+J.~Y. Campbell and S.~B. Thompson. Predicting excess stock returns out of sample: Can
+anything beat the historical average? \emph{Review of Financial Studies}, 21(4):1509--1531,
+2008.
+
+\bibitem[Champion et al.(2019)]{champion2019}
+K.~Champion, B.~Lusch, J.~N. Kutz, and S.~L. Brunton. Data-driven discovery of coordinates and
+governing equations. \emph{Proceedings of the National Academy of Sciences},
+116(45):22445--22451, 2019.
+
+\bibitem[Chen et al.(2018)]{chen2018}
+R.~T.~Q. Chen, Y.~Rubanova, J.~Bettencourt, and D.~Duvenaud. Neural ordinary differential
+equations. In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2018.
+
+\bibitem[Cho et al.(2014)]{cho2014}
+K.~Cho, B.~van Merri\"enboer, C.~Gulcehre, D.~Bahdanau, F.~Bougares, H.~Schwenk, and
+Y.~Bengio. Learning phrase representations using RNN encoder--decoder for statistical machine
+translation. In \emph{Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+2014.
+
+\bibitem[Diebold and Mariano(1995)]{diebold1995}
+F.~X. Diebold and R.~S. Mariano. Comparing predictive accuracy. \emph{Journal of Business and
+Economic Statistics}, 13(3):253--263, 1995.
+
+\bibitem[Fischer and Krauss(2018)]{fischer2018}
+T.~Fischer and C.~Krauss. Deep learning with long short-term memory networks for financial
+market predictions. \emph{European Journal of Operational Research}, 270(2):654--669, 2018.
+
+\bibitem[Gao et al.(2026)]{gao2026sindyshred}
+M.~L. Gao, J.~P. Williams, and J.~N. Kutz. Sparse identification of nonlinear dynamics and
+Koopman operators with Shallow Recurrent Decoder Networks. \emph{Proceedings of the National
+Academy of Sciences}, 123(16):e2508144123, 2026.
+
+\bibitem[Gu et al.(2020)]{gu2020}
+S.~Gu, B.~Kelly, and D.~Xiu. Empirical asset pricing via machine learning. \emph{Review of
+Financial Studies}, 33(5):2223--2273, 2020.
+
+\bibitem[Hochreiter and Schmidhuber(1997)]{hochreiter1997}
+S.~Hochreiter and J.~Schmidhuber. Long short-term memory. \emph{Neural Computation},
+9(8):1735--1780, 1997.
+
+\bibitem[Loshchilov and Hutter(2019)]{loshchilov2019}
+I.~Loshchilov and F.~Hutter. Decoupled weight decay regularization. In \emph{International
+Conference on Learning Representations (ICLR)}, 2019.
+
+\bibitem[K{\"u}nsch(1989)]{kunsch1989}
+H.~R. K{\"u}nsch. The jackknife and the bootstrap for general stationary observations.
+\emph{Annals of Statistics}, 17(3):1217--1241, 1989.
+
+\bibitem[Lusch et al.(2018)]{lusch2018}
+B.~Lusch, J.~N. Kutz, and S.~L. Brunton. Deep learning for universal linear embeddings of
+nonlinear dynamics. \emph{Nature Communications}, 9:4950, 2018.
+
+\bibitem[Nguyen et al.(2024)]{nguyen2024}
+A.~Q. Nguyen, S.~Ha, and H.~Thai. Phase space reconstructed neural ordinary differential
+equations model for stock price forecasting. In \emph{Pacific Asia Conference on Information
+Systems (PACIS)}, 2024.
+
+\bibitem[Tibshirani(1996)]{tibshirani1996}
+R.~Tibshirani. Regression shrinkage and selection via the lasso. \emph{Journal of the Royal
+Statistical Society: Series B}, 58(1):267--288, 1996.
+
+\bibitem[Vaswani et al.(2017)]{vaswani2017}
+A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N. Gomez, {\L}.~Kaiser, and
+I.~Polosukhin. Attention is all you need. In \emph{Advances in Neural Information Processing
+Systems (NeurIPS)}, 2017.
+
+\bibitem[Wang and Lera(2026)]{wang2026}
+Y.~Wang and S.~C. Lera. Meta-learning for return prediction in shifting market regimes.
+\emph{Journal of Financial Markets}, 79:101042, 2026.
+
+\bibitem[Welch and Goyal(2008)]{welch2008}
+I.~Welch and A.~Goyal. A comprehensive look at the empirical performance of equity premium
+prediction. \emph{Review of Financial Studies}, 21(4):1455--1508, 2008.
+
+\end{thebibliography}
+
+\end{document}

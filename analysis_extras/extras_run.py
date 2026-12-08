@@ -853,7 +853,7 @@ def fit_model(spec, lam_d=0.0, lam_s=0.0, lam_r=None, seed=0, cfg=CFG, verbose=F
 #         + report-ready figures.  One consistent convention: per-seed metrics.
 # ═══════════════════════════════════════════════════════════════════════════
 import os
-OUT = Path("/content/extras_out")
+OUT = Path(os.environ.get("EXTRAS_OUT", "/content/extras_out"))
 OUT.mkdir(parents=True, exist_ok=True)
 
 # lambdas selected on validation in the h=1 run
@@ -933,7 +933,10 @@ for label in MODELS:
                      alpha_star=np.mean(astars), gain_pct=np.mean(gains),
                      gain_sd=np.std(gains)))
 HEAD = pd.DataFrame(rows).set_index("model")
-HEAD["amplitude"] = [float(np.mean(mean_pred(m) ** 2) / np.mean(TEST_TRUE ** 2))
+# amplitude = E[yhat^2] / E[y^2], computed per seed like the MSE it explains
+# (a seed-averaged forecast is a small ensemble with a smaller amplitude)
+HEAD["amplitude"] = [float(np.mean([np.mean(p ** 2) for p in per_seed(m)])
+                           / np.mean(TEST_TRUE ** 2))
                      for m in HEAD.index]
 print(f"\nbaseline test MSE = {base_mse*1e4:.4f} (x1e4)\n")
 print(HEAD.round(4).to_string())
@@ -1091,7 +1094,7 @@ for m, x, y in zip(HEAD.index, amp, rel):
 xs = np.linspace(0, max(amp) * 1.15, 50)
 ax.plot(xs, 1 + xs, "k--", lw=0.8, label="MSE/base = 1 + amplitude")
 ax.axhline(1.0, color="gray", lw=0.8, ls=":")
-ax.set_xlabel(r"forecast amplitude  $\mathrm{var}(\hat y)/\mathrm{var}(y)$")
+ax.set_xlabel(r"forecast amplitude  $\mathrm{E}[\hat y^2]/\mathrm{E}[y^2]$")
 ax.set_ylabel("test MSE / baseline MSE")
 ax.set_title("Extra error is the forecast's own amplitude")
 ax.legend(frameon=False, fontsize=6)
