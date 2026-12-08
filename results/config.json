@@ -21,17 +21,26 @@
       "2025-12-31"
     ],
     "force_download": false,
+    "target": "return",
+    "horizon": 1,
     "lookback": 40,
     "vol_win": 20,
     "mom_win": 20,
     "rvol_win": 20,
     "clip_z": 5.0,
-    "latent_dim": 4,
     "gru_hidden": 64,
     "gru_layers": 1,
+    "tf_d_model": 64,
+    "tf_heads": 4,
+    "tf_layers": 2,
+    "tf_dropout": 0.1,
+    "latent_dim": 4,
     "head_hidden": 0,
     "transition_hidden": 32,
     "poly_order": 2,
+    "fourier_K": 3,
+    "ode_hidden": 32,
+    "ode_steps": 4,
     "detach_next": true,
     "batch_size": 64,
     "lr": 0.001,
@@ -40,15 +49,17 @@
     "epochs": 80,
     "patience": 12,
     "lambda_r": 0.0001,
+    "prox_l1": false,
     "grid_lambda_d": [
       0.0001,
       0.001,
       0.01
     ],
     "grid_lambda_s": [
-      0.0001,
-      0.001,
-      0.01
+      0.01,
+      0.1,
+      1.0,
+      10.0
     ],
     "seeds": [
       0,
@@ -67,10 +78,72 @@
       "lambda_s": 0.0
     },
     "GRU+SINDy": {
+      "lambda_d": 0.01,
+      "lambda_s": 0.01
+    },
+    "GRU+Fourier": {
       "lambda_d": 0.001,
-      "lambda_s": 0.0001
+      "lambda_s": 0.01
+    },
+    "GRU+ODE": {
+      "lambda_d": 0.0001,
+      "lambda_s": 0.0
+    },
+    "Transformer": {
+      "lambda_d": 0.0,
+      "lambda_s": 0.0
+    },
+    "Transformer+SINDy": {
+      "lambda_d": 0.01,
+      "lambda_s": 0.1
     }
   },
-  "sindy_library_terms": 15,
-  "sindy_active_entries": 48
+  "model_specs": {
+    "GRU": {
+      "encoder": "gru",
+      "transition": "direct"
+    },
+    "GRU+MLP": {
+      "encoder": "gru",
+      "transition": "dense"
+    },
+    "GRU+SINDy": {
+      "encoder": "gru",
+      "transition": "poly"
+    },
+    "GRU+Fourier": {
+      "encoder": "gru",
+      "transition": "fourier"
+    },
+    "GRU+ODE": {
+      "encoder": "gru",
+      "transition": "ode"
+    },
+    "Transformer": {
+      "encoder": "transformer",
+      "transition": "direct"
+    },
+    "Transformer+SINDy": {
+      "encoder": "transformer",
+      "transition": "poly"
+    }
+  },
+  "selected_lambda_d": {
+    "GRU": 0.0,
+    "GRU+MLP": 0.01,
+    "GRU+SINDy": 0.01,
+    "GRU+Fourier": 0.001,
+    "GRU+ODE": 0.0001,
+    "Transformer": 0.0,
+    "Transformer+SINDy": 0.01
+  },
+  "selected_lambda_s": {
+    "GRU": 0.0,
+    "GRU+MLP": 0.0,
+    "GRU+SINDy": 0.01,
+    "GRU+Fourier": 0.01,
+    "GRU+ODE": 0.0,
+    "Transformer": 0.0,
+    "Transformer+SINDy": 0.1
+  }
 }

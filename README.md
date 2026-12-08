@@ -1,81 +1,220 @@
-﻿# Sparse latent dynamics for next-day ETF returns
+# Sparse Latent Dynamics for Next-Day ETF Return Forecasting
 
-This CSC413 project compares seven models that predict next-day log returns for SPY, QQQ, TLT and GLD: three GRU transitions (direct, dense MLP, sparse polynomial) plus a Fourier-basis sparse transition, a continuous-time (neural ODE) transition, and two Transformer-encoder variants. The research question is whether imposing a sparse transition on a learned market state improves forecasts, including under market stress.
+CSC413 final project. **Zhijie Jiang** (`jian1223`) · **Boyu Song** (`songboy3`) ·
+**Shuo Liu** (`liushu70`) · **Yanming Zhao** (`zhaoy439`)
 
-## Reproducing the experiment
+We ask whether giving a recurrent return forecaster an **explicit latent dynamical system** helps.
+A gated recurrent unit (GRU) or a Transformer compresses 40 trading days × 16 features into a
+four-dimensional latent state `z_t`; a learned one-day transition updates it to `ẑ_{t+1}`; a linear
+head maps that to next-day log returns for SPY, QQQ, TLT and GLD. Seven models share the features,
+splits, optimiser and stopping rule and differ only in the encoder and the transition:
 
-Use Python 3.12. Install the dependencies with `python -m pip install -r requirements.txt`, open `latent_dynamics_gru_sindy.ipynb` with Jupyter from the repository root and run all cells. Keep `quick=False` for the full experiment. The first run needs internet access to download adjusted prices and volumes from Yahoo Finance. A local cache in `data/etf_daily.csv` is reused if present. Yahoo can revise historical observations. Compare the cache checksum to [the reference run](results/data_sha256.txt). The notebook writes figures and CSV tables relative to its working directory.
-
-## Data and preprocessing
-
-The panel contains 4,024 trading dates from January 2010 through December 2025 and 4,023 daily returns. For each ETF the inputs are one-day log return, trailing 20-day annualized volatility, 20-day cumulative log return, and log volume relative to its 20-day mean. Training observations determine feature scaling and clipping. Each forecast uses the preceding 40 trading days. Splits follow the target date. Validation and test windows can use earlier observable history. After warm-up there are 2,456 training windows (2010â€“19), 505 validation windows (2020â€“21) and 1,003 test windows (2022â€“25). Stress is measured at the forecast origin using SPY volatility above its training-period 80th percentile (about 17.4% annualized). [Data statistics](results/summary_stats.txt)
-
-## Models and training
-
-![GRU encoder, sparse residual transition and forecast head](model_architecture_clean.png)
-
-Each model learns its own encoder under the same architecture. A 64-unit GRU maps 40 Ã— 16 inputs to a final hidden state. A linear projection and tanh give four latent coordinates. The direct model passes those coordinates to a four-output linear head. The other models add a learned increment first. The MLP uses a hidden layer of width 32. SINDy evaluates the constant, four linear terms and ten quadratic terms, multiplying the resulting 15 features by a 15 Ã— 4 coefficient matrix. A linear decoder reconstructs the final input features during training.
-
-| Component | Trainable parameters |
-|---|---:|
-| GRU, three gates with input and recurrent weights and two biases per gate | 15,744 |
-| Hidden-to-latent projection | 260 |
-| Forecast head | 20 |
-| Training decoder | 80 |
-| Additional transition (direct / MLP / SINDy) | 0 / 292 / 60 |
-| **Total (direct / MLP / SINDy)** | **16,104 / 16,396 / 16,164** |
-
-AdamW uses learning rate 0.001, weight decay 0.01, batch size 64 and gradient clipping at 1. The best validation-MSE epoch is restored, with patience 12 and at most 80 epochs. The decoder loss weight is 0.0001. Seed 0 selects transition-consistency and sparsity weights by validation MSE over 0.0001, 0.001 and 0.01. The winning settings are frozen for seeds 0, 1 and 2. [Grid search](results/val_grid_search.csv) Â· [Selected settings and epochs](results/runs.csv)
-
-![Training objective and validation return MSE for the selected SINDy run](figs/results_learning_curves.png)
-
-![Validation learning curves (seed 0) and split-specific forecast errors](figs/fig5_training_and_mse.png)
-
-## Forecast evaluation
-
-Test metrics pool observations across the four ETFs. Uncertainty below is the population standard deviation across the three training seeds. It describes optimization variability. Directional accuracy counts zero as an up forecast, so the zero benchmark's accuracy equals the fraction of nonnegative targets.
-
-| Model | MSE Ã— 10â´ | Calm MSE Ã— 10â´ | Stress MSE Ã— 10â´ | MAE (%) | Direction (%) |
-|---|---|---|---|---|---|
-| zero-return | 1.406 | 0.964 | 2.359 | 0.864 | 53.190 |
-| GRU | 1.608 Â± 0.054 | 1.079 Â± 0.034 | 2.747 Â± 0.124 | 0.932 Â± 0.020 | 50.839 Â± 0.791 |
-| GRU+MLP | 1.672 Â± 0.100 | 1.131 Â± 0.055 | 2.838 Â± 0.199 | 0.960 Â± 0.033 | 49.983 Â± 0.338 |
-| GRU+SINDy | 1.664 Â± 0.104 | 1.128 Â± 0.043 | 2.820 Â± 0.239 | 0.946 Â± 0.029 | 51.429 Â± 0.616 |
-
-The zero-return benchmark has the lowest overall test MSE in this run. Short-horizon returns show little serial correlation compared with absolute returns in the exploratory analysis. A model can capture persistent volatility while gaining little accuracy in forecasting signed returns. This is one possible explanation for the errors. [Validation metrics](results/metrics_validation_per_seed.csv) Â· [Test metrics](results/metrics_test_per_seed.csv)
-
-### Two actual SPY forecasts
-
-For the validation-selected SINDy seed (0), take the earliest test date with a correct direction and the earliest with an incorrect direction. Values are log returns in percent. These examples illustrate the direction metric. The full table above measures aggregate performance.
-
-| Target date | Predicted (%) | Actual (%) | Direction |
+| model | encoder | transition | question it isolates |
 |---|---|---|---|
-| 2022-01-03 | 0.477 | 0.577 | correct direction |
-| 2022-01-04 | 0.305 | -0.033 | incorrect direction |
+| `GRU` | GRU, 64 units | none (`ẑ = z`) | baseline: no explicit dynamics |
+| `GRU+MLP` | GRU | dense MLP `z + F_φ(z)` | does *any* learned transition help? |
+| `GRU+SINDy` | GRU | sparse polynomial `z + Θ(z)Ξ`, 15 terms | does a **sparse, interpretable** transition help? |
+| `GRU+Fourier` | GRU | sparse Fourier `z + Θ_F(z)Ξ`, 25 terms | does the **basis** matter? |
+| `GRU+ODE` | GRU | continuous-time `z + ∫f_φ`, fixed-step RK4 | does **discreteness** matter? |
+| `Transformer` | 2-layer Transformer | none | does the **encoder** matter? |
+| `Transformer+SINDy` | 2-layer Transformer | sparse polynomial | encoder × sparse transition |
 
-## Latent dynamics
+**Result.** On the 2022–2025 holdout, no learned model beats a zero-return forecast, and no
+transition variant beats the plain GRU reliably. §5 explains why this is a property of the target
+and not a bug, and §6 reproduces the same pipeline successfully on a target that *is* predictable
+(volatility). Full write-up: [`final_report.tex`](final_report.tex) /
+[`final_report.pdf`](final_report.pdf).
 
-At the threshold of 1% of the largest absolute coefficient, 48 of 60 coefficients are active across 15 distinct monomials. [All coefficients](results/sindy_terms.csv). The one-step error is the squared Euclidean distance to the encoded next window, averaged across eligible windows. Its test mean is 0.002710. [Validation and test errors](results/latent_error.csv)
+## Repository contents
 
-The encoder and head from the validation-selected SINDy run are held fixed. Each block starts with zero coefficients and refits the transition using the selected prediction, consistency and sparsity objective. Thresholds are relative to each block's own largest coefficient. Jaccard measures overlap of active coefficient positions in these fixed coordinates.
+| path | what it is |
+|---|---|
+| `latent_dynamics_gru_sindy.ipynb` | the whole experiment, end to end (34 cells, 18 code) |
+| `final_report.tex` / `final_report.pdf` | the report, NeurIPS preprint style |
+| `analysis_extras/` | scripts and figures for the extra analyses (paired block bootstrap, dynamics-off, sparsity curve) |
+| `scripts/eda.py` | standalone data download + exploratory figures |
+| `data/` | cached price panel (git-ignored) and summary statistics |
+| `figs/`, `results/` | figures and result tables written by the notebook |
+| `proposal_final.pdf`, `proposal_revised.tex` | the proposal and its revision |
+| `neurips_2026.sty` | style file |
 
-| Block A | Block B | Jaccard |
-|---|---|---|
-| train 2010-2014 | train 2015-2019 | 0.793 |
-| train 2010-2014 | val 2020-2021 | 0.780 |
-| train 2015-2019 | val 2020-2021 | 0.644 |
+## Reproducing
 
-## Limitations and ethical considerations
+```bash
+python -m pip install -r requirements.txt
+jupyter lab latent_dynamics_gru_sindy.ipynb      # then "Run all"
+```
 
-Four liquid US-listed ETFs and a single chronological holdout limit generalization to individual stocks, other markets and later shocks. Relative coefficient thresholds depend on scale. The learned terms describe patterns in model coordinates and provide no evidence of economic causation. Presenting directional accuracy as expected trading profit could mislead investors because the evaluation excludes trading costs, position sizing and execution.
+- `CFG.quick = True` (notebook §0.2) gives a sub-minute smoke run at 3 epochs; keep it `False` for
+  the numbers below.
+- One full pass is **49 model fits ≈ 21 min on a Colab T4 GPU** (30–60 min on CPU).
+- The first run downloads the panel from Yahoo Finance and caches `data/etf_daily.csv`; the notebook
+  records its SHA-256 in `results/data_sha256.txt` because Yahoo occasionally revises history.
+- `CFG.target = "vol"` switches to the volatility control of §6; `CFG.horizon = 5` runs the
+  five-day-horizon check.
+- Everything is written relative to the working directory (`data/`, `figs/`, `results/`).
 
-## Team responsibilities (proposal allocation)
+## Data
 
-- Shuo Liu â€” ETF data validation, chronological splits, leakage checks and exploratory figures.
-- Boyu Song â€” direct GRU and zero-return baselines, validation tuning and reproducible training scripts.
-- Zhijie Jiang â€” dense and sparse transitions, consistency loss and sparsity diagnostics.
-- Yanming Zhao â€” model comparisons, regime evaluation, plots and report coordination.
+Daily adjusted closes and volumes for **SPY, QQQ, TLT, GLD**, 2010-01-04 → 2025-12-31: 4,024
+trading dates, 4,023 daily return vectors, no missing closes. The 16 features per day are the log
+return, trailing 20-day annualised volatility, 20-day momentum and log relative volume of each ETF,
+standardised (and clipped at `|z| ≤ 3.56`) using **training days only**. Each label is the next-day
+log return. Samples are assigned to the split of the **day they predict**, and labels that would
+straddle a boundary are purged; nothing future enters a feature.
 
+| split | years | model windows | stressed share |
+|---|---|---:|---:|
+| train | 2010–2019 | 2,456 | 19.7% |
+| validation | 2020–2021 | 505 | 35.6% |
+| test | 2022–2025 | 1,003 | 31.7% |
 
-The CSV tables in `results/` are the artefact dump of the run recorded in `results/data_sha256.txt` (the three-GRU configuration). Re-running the notebook overwrites them with the current seven-model configuration; `final_report.tex` reports the seven-model numbers.
+"Stressed" = SPY trailing 20-day annualised volatility above 17.4% (the training-period 80th
+percentile); 318 stressed and 685 calm test dates. See [`results/summary_stats.txt`](results/summary_stats.txt)
+for return moments and calm/stress correlations.
 
+## Model size
+
+| component | params | | model | total |
+|---|---:|---|---|---:|
+| GRU (16→64, 1 layer) | 15,744 | | `GRU` | 16,104 |
+| hidden → latent projection | 260 | | `GRU+MLP` | 16,396 |
+| forecast head | 20 | | `GRU+SINDy` | 16,164 |
+| reconstruction decoder | 80 | | `GRU+Fourier` | 16,204 |
+| | | | `GRU+ODE` | 16,396 |
+| Transformer: input proj 1,088 + positions 4,096 + 2 layers 66,944 + LayerNorm 128 + proj 260 + head/decoder 100 | 72,616 | | `Transformer` | 72,616 |
+| | | | `Transformer+SINDy` | 72,676 |
+
+## Training
+
+AdamW (lr 1e-3, weight decay 1e-2), batch 64, global gradient-norm clipping 1.0, ≤ 80 epochs with
+early stopping after 12 epochs without a strict improvement in validation MSE (best weights
+restored), seeds 0/1/2. Objective:
+`L = MSE(hat_y, y) + λ_d‖E_θ(X_{t+1}) − ẑ_{t+1}‖² + λ_s‖Ξ‖₁ + λ_r L_rec`, with `λ_r = 1e-4`.
+`λ_d ∈ {1e-4, 1e-3, 1e-2}` and, for the sparse transitions, `λ_s ∈ {1e-2, 1e-1, 1e0, 1e1}` are
+selected on **validation MSE with seed 0** and then frozen — 44 runs, see
+[`results/val_grid_search.csv`](results/val_grid_search.csv). Selected:
+`GRU` (0, 0), `GRU+MLP` (1e-2, 0), `GRU+SINDy` (1e-2, 1e-2), `GRU+Fourier` (1e-3, 1e-2),
+`GRU+ODE` (1e-4, 0), `Transformer` (0, 0), `Transformer+SINDy` (1e-2, 1e-1).
+
+![Training curve of the selected GRU+SINDy run](figs/results_learning_curves.png)
+
+## Results (test 2022–2025; 1,003 days × 4 ETFs)
+
+Metrics are computed **per seed** and averaged over seeds 0–2 (± is the seed standard deviation).
+MSE and MAE are in return units (×10⁻⁴ for MSE, % for MAE); direction counts a zero forecast as
+"up", so the zero baseline scores the observed up-rate.
+
+| model | MSE ×10⁻⁴ | calm | stressed | MAE (%) | direction (%) |
+|---|---:|---:|---:|---:|---:|
+| zero-return (baseline) | **1.406** | **0.964** | **2.359** | **0.864** | **53.19** |
+| `GRU` | 1.608 ± 0.054 | 1.079 | 2.747 | 0.932 | 50.84 |
+| `GRU+MLP` | 1.672 ± 0.100 | 1.131 | 2.839 | 0.960 | 49.98 |
+| `GRU+SINDy` | 1.637 ± 0.084 | 1.090 | 2.816 | 0.933 | 50.52 |
+| `GRU+Fourier` | 1.587 ± 0.028 | 1.079 | 2.681 | 0.927 | 51.50 |
+| `GRU+ODE` | 1.728 ± 0.107 | 1.171 | 2.928 | 0.976 | 50.42 |
+| `Transformer` | 1.417 ± 0.007 | 0.977 | 2.364 | 0.868 | 50.41 |
+| `Transformer+SINDy` | 1.412 ± 0.005 | 0.971 | 2.361 | 0.866 | 51.50 |
+
+Source tables: [`results/metrics_test.csv`](results/metrics_test.csv),
+[`results/metrics_validation.csv`](results/metrics_validation.csv), per-seed in
+[`results/metrics_test_per_seed.csv`](results/metrics_test_per_seed.csv). All 84,252 individual
+test forecasts (model × seed × ETF × date) are in
+[`results/test_predictions.csv`](results/test_predictions.csv).
+
+**Why every model loses to "predict zero".** For any forecast,
+`MSE(ŷ) − MSE(0) = mean(ŷ²) − 2·mean(y·ŷ)`. Computed from the prediction dump (×10⁻⁴):
+
+| model | mean(ŷ²) — the bet | 2·mean(y·ŷ) — recovered | MSE − MSE(0) |
+|---|---:|---:|---:|
+| `GRU` | 0.270 | 0.068 | +0.202 |
+| `GRU+MLP` | 0.330 | 0.064 | +0.266 |
+| `GRU+SINDy` | 0.291 | 0.060 | +0.232 |
+| `GRU+Fourier` | 0.257 | 0.076 | +0.181 |
+| `GRU+ODE` | 0.379 | 0.057 | +0.322 |
+| `Transformer` | 0.018 | 0.007 | +0.011 |
+| `Transformer+SINDy` | 0.011 | 0.006 | +0.006 |
+
+The forecasts *do* align with outcomes (the second column is positive), but their variance costs
+three to seven times more than the alignment earns. The Transformer's small MSE is bought by
+betting 15–25× less, not by predicting better.
+
+**Significance** (paired block bootstrap, 20-day blocks, B = 2,000, vs `GRU`): `GRU+MLP` +0.064
+[−0.003, +0.130] (p = 0.064); `GRU+SINDy` +0.030 [+0.006, +0.058] (p = 0.015); `GRU+Fourier` −0.021
+[−0.047, +0.001] (p = 0.070); `GRU+ODE` +0.120 [+0.056, +0.189] (p < 0.001); `Transformer` −0.191
+(p < 0.001); `Transformer+SINDy` −0.196 (p < 0.001). Re-running the pipeline moves `GRU+SINDy`
+between 1.611 and 1.637 (both observed), i.e. by about the size of its "significant" gap, so the
+reliable statement is that **the transition form has no beneficial effect** — not that a particular
+variant is worse.
+
+**Using actual forecasts.** Two SPY examples from the seed-0 `GRU+SINDy` model
+([`results/examples.csv`](results/examples.csv)):
+
+| outcome | target date | forecast (%) | observed (%) | \|error\| (pp) | zero-forecast error (pp) |
+|---|---|---:|---:|---:|---:|
+| success | 2022-01-11 | +0.259 | +0.907 | 0.647 | 0.907 |
+| failure | 2022-01-03 | −0.077 | +0.577 | 0.655 | 0.577 |
+
+## Latent-dynamics diagnostics
+
+- **The learned transitions are basically unused.** Replacing the transition by the identity at
+  inference changes test MSE by −0.0004 ×10⁻⁴ for `GRU+SINDy` (p = 0.06) and +0.0012 for
+  `GRU+Fourier` (p = 0.042). The one-step latent error equals that of the identity map
+  (1.9 × 10⁻⁴, [`results/latent_error.csv`](results/latent_error.csv)).
+- **The dense and ODE transitions are worse than doing nothing.** They displace the state
+  50–1000× further and fit the encoder's own next representation worse than the identity
+  (5.6 × 10⁻³ and 1.5 × 10⁻¹ vs 3 × 10⁻⁴); their heads compensate, so removing the transition
+  destroys them (MSE 1.81 → 36.5 and 1.88 → 183.9; see
+  `analysis_extras/fig_dynamics_off.png`).
+- **The ℓ1 penalty never selects under AdamW.** `results/retained_terms_summary.csv` reports
+  **0 exactly-zero coefficients out of 60** (polynomial) and **0 of 100** (Fourier) at every `λ_s`
+  up to 1e1; the 1 %-of-maximum rule marks 100 %, 100 % and 97 % active, so "retained terms" from
+  such a fit are a shrinkage artefact. With a proximal soft-threshold step, 44 of 60 coefficients
+  can be zeroed at unchanged error — sparsity is reachable and free, because the transition
+  contributes almost nothing.
+- **Active-set stability is uninformative here**: Jaccard agreement between frozen-encoder refits is
+  0.95–0.98 ([`results/stability.csv`](results/stability.csv)), but the active sets are ≈100 %
+  dense, so agreement is trivial.
+
+## Positive control: volatility *is* predictable
+
+Same pipeline, target `log(r² + 1e-8)` standardised on training statistics, benchmarked against
+20-day persistence: every model beats the benchmark by **25.5–26.6 %** of MSE (R² = +0.24…+0.26,
+IC = 0.23…0.28, R²_train ≈ 0.33 vs R²_test ≈ 0.26, i.e. no train/test gap). The implementation
+learns; the negative result is about the return target. The transition variants are again
+indistinguishable (0.878 vs 0.880).
+
+## Limitations
+
+Four liquid US-listed ETFs, daily closes, one chronological holdout. Four funds carry roughly two
+independent risks (SPY–QQQ correlate at 0.90–0.95 in the tails), which limits statistical power.
+Closing prices omit intraday and overnight information, and Yahoo may revise history. The
+diagnostics were developed while inspecting this test period, so they are **exploratory**; a
+confirmatory claim needs a rolling-origin evaluation or an untouched holdout. Relative coefficient
+thresholds depend on scale, and the learned terms describe patterns in model coordinates with no
+claim of economic causation. Presenting directional accuracy as expected trading profit would
+mislead: the evaluation excludes costs, position sizing and execution. Nothing here is investment
+advice.
+
+## Team
+
+| member | contribution |
+|---|---|
+| **Shuo Liu** | data acquisition and validation, chronological splits and leakage control, exploratory analysis and figures, first report draft |
+| **Boyu Song** | direct-GRU and zero-return baselines, validation tuning, reproducible training scripts, README and requirements |
+| **Zhijie Jiang** | dense / sparse (polynomial + Fourier) / continuous-time transitions, consistency and sparsity losses, information diagnostics (IC, shrinkage, paired bootstrap), sparsity mechanism, volatility control, architecture figure, final report |
+| **Yanming Zhao** | model-comparison coordination, regime-stratified evaluation, per-ETF breakdowns, plots and tables, proposal and report assembly |
+
+## Note on the committed artefacts
+
+`results/` was regenerated by the current seven-model notebook: `metrics_test.csv`,
+`metrics_validation.csv`, `metrics_test_per_seed.csv`, `val_grid_search.csv` (44 runs),
+`test_predictions.csv` (84,252 forecasts), `training_history.csv`, `examples.csv`,
+`retained_terms_summary.csv`, `stability.csv`, `latent_error.csv`, `runs.csv`, `config.json`,
+`data_sha256.txt`, together with `figs/results_learning_curves.png`. Three files are leftovers from
+the earlier three-model run and are **not** produced by the current code under those names -- they
+are rewritten on the next run as `metrics_validation_per_seed.csv` and `sindy_terms_*.csv`:
+`metrics_validation_per_seed.csv`, `sindy_terms.csv`, and `figs/fig5_training_and_mse.png`,
+`figs/fig6_forecasts_strata_sindy.png`, `figs/fig7_retained_terms.png`. `results/summary_stats.txt`
+is data-only (return moments, splits, calm/stress correlations) and is unaffected by the model set.
+The report's figures are `figs/fig1...fig4`, `figs/fig_arch_shared.png` and `analysis_extras/`.
