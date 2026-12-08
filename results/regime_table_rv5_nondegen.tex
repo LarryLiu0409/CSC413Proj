@@ -1,0 +1,18 @@
+\begin{table}
+\caption{Test next-day log-return errors by regime (all 999, calm 681, stress 318 days). MSE $\times10^4$, mean $\pm$ sd over seeds; $R^2_{oos}$ (\%) relative to the persistence forecast; directional accuracy in \%.}
+\label{tab:regime_rv5_nondegen}
+\begin{tabular}{llllllll}
+\toprule
+ & MSE all & MSE calm & MSE stress & $R^2_{oos}$ all & $R^2_{oos}$ calm & $R^2_{oos}$ stress & Dir. acc. \\
+model &  &  &  &  &  &  &  \\
+\midrule
+persistence & 2476.401 $\pm$ 0.000 & 2529.475 $\pm$ 0.000 & 2362.745 $\pm$ 0.000 & +0.00 & +0.00 & +0.00 & 99.9 \\
+ridge & 1813.400 $\pm$ 0.000 & 1743.013 $\pm$ 0.000 & 1964.135 $\pm$ 0.000 & +26.77 & +31.09 & +16.87 & 100.0 \\
+GRU & 2453.806 $\pm$ 470.224 & 2212.681 $\pm$ 91.555 & 2970.177 $\pm$ 1304.266 & +0.91 & +12.52 & -25.71 & 100.0 \\
+GRU+MLP & 3021.087 $\pm$ 653.093 & 2990.300 $\pm$ 527.816 & 3087.019 $\pm$ 982.094 & -22.00 & -18.22 & -30.65 & 100.0 \\
+GRU+NODE & 2843.817 $\pm$ 439.766 & 2613.129 $\pm$ 293.385 & 3337.836 $\pm$ 798.540 & -14.84 & -3.31 & -41.27 & 100.0 \\
+GRU+SINDy & 2160.808 $\pm$ 134.912 & 2079.997 $\pm$ 189.270 & 2333.864 $\pm$ 261.890 & +12.74 & +17.77 & +1.22 & 100.0 \\
+GRU+rSINDy & 2381.801 $\pm$ 184.175 & 2061.925 $\pm$ 146.919 & 3066.820 $\pm$ 263.984 & +3.82 & +18.48 & -29.80 & 100.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

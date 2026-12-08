@@ -1,0 +1,19 @@
+\begin{table}
+\caption{Distributional next-day return forecasts on the test set by regime. Gaussian NLL (lower is better), empirical coverage of the 90\% interval (target 90), and correlation of predicted $\sigma$ with realised absolute error.}
+\label{tab:dist}
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & NLL all & NLL calm & NLL stress & Cov90 all & Cov90 calm & Cov90 stress & corr$(\sigma,|e|)$ stress \\
+model &  &  &  &  &  &  &  \\
+\midrule
+persistence & -2.989 & -3.213 & -2.506 & 84.900 & 89.500 & 74.900 & 0.000 \\
+ewma & -3.106 & -3.236 & -2.825 & 88.800 & 88.600 & 89.200 & 0.149 \\
+ridge & -2.989 & -3.213 & -2.506 & 84.700 & 89.300 & 74.900 & -0.000 \\
+GRU & -2.907 & -3.054 & -2.589 & 82.500 & 83.200 & 81.200 & 0.121 \\
+GRU+MLP & -2.828 & -2.959 & -2.547 & 85.700 & 86.400 & 84.300 & 0.088 \\
+GRU+NODE & -2.818 & -2.982 & -2.465 & 86.800 & 88.100 & 83.900 & 0.068 \\
+GRU+SINDy & -2.774 & -2.877 & -2.554 & 84.500 & 83.900 & 85.900 & 0.096 \\
+GRU+rSINDy & -2.893 & -3.033 & -2.590 & 86.000 & 86.100 & 85.800 & 0.074 \\
+\bottomrule
+\end{tabular}
+\end{table}

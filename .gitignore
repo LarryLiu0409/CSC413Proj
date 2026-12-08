@@ -2,3 +2,11 @@ data/etf_daily.csv
 .ipynb_checkpoints/
 __pycache__/
 *_output.ipynb
+
+results/sweep/
+results/sweep_*/
+results/eval_*/
+results/stability/
+results/ext_chain.done
+results/*.log
+scripts/__pycache__/
