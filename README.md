@@ -22,8 +22,8 @@ splits, optimiser and stopping rule and differ only in the encoder and the trans
 **Result.** On the 2022–2025 holdout, no learned model beats a zero-return forecast, and no
 transition variant beats the plain GRU reliably. §5 explains why this is a property of the target
 and not a bug, and §6 reproduces the same pipeline successfully on a target that *is* predictable
-(volatility). Full write-up: [`final_report.tex`](final_report.tex) /
-[`final_report.pdf`](final_report.pdf).
+(volatility). Full write-up: [`final_report_short.tex`](final_report_short.tex) /
+[`final_report_revised.pdf`](final_report_revised.pdf).
 
 ## Model architecture
 
@@ -54,22 +54,20 @@ vector field `f_φ`). Parameter counts for every variant are in *Model size* bel
 | path | what it is |
 |---|---|
 | `latent_dynamics_gru_sindy.ipynb` | the whole experiment, end to end (34 cells, 18 code) |
-| `final_report.tex` / `final_report.pdf` | **the report for this seven-model experiment** (NeurIPS preprint style) |
-| `final_report_short.tex` / `final_report_revised.pdf` | condensed variant of the same study |
-| `report_draft.tex` / `report_draft.pdf` | earlier draft, kept for history |
+| `final_report_short.tex` / `final_report_revised.pdf` | **the report** for this seven-model experiment (NeurIPS preprint style) |
 | `analysis_extras/` | scripts and figures for the extra analyses (paired block bootstrap, dynamics-off, sparsity curve) |
 | `scripts/eda.py` | standalone data download + exploratory figures |
 | `scripts/report_figures.py` | regenerates the report's data figure |
 | `data/` | cached price panel (git-ignored) and summary statistics |
 | `figs/`, `results/` | figures and result tables written by the notebook |
-| `proposal_final.pdf`, `proposal_revised.tex` | the proposal and its revision |
+| `neurips_2026.tex`, `neurips_2026_revised.tex` | the proposal source and its revised version |
 | `neurips_2026.sty` | style file |
 
-**Which report to read.** All three describe the same study, but only
-`final_report.tex`/`final_report.pdf` reports the current seven-model configuration with the
-information-content diagnostics (IC, shrinkage, paired bootstrap, dynamics-off, volatility
-control). `final_report_short.tex` is a shorter write-up of the same experiment, and
-`report_draft.tex` predates the extra baselines, so its tables show the earlier three-model run.
+**Where the numbers live.** `final_report_short.tex` is the write-up of the seven-model
+experiment; the notebook and `results/` are the authoritative record it summarises, and every table
+in this README was recomputed from `results/` by the commands in *Reproducing*. The report's own
+figures are `figs/model_architecture_clean.png`, `figs/report_fig_acf.png`,
+`figs/report_fig_amplitude.png` and `figs/report_fig_vol.png`.
 
 ## Reproducing
 
@@ -247,7 +245,10 @@ advice.
 `data_sha256.txt`, together with `figs/results_learning_curves.png`. Three files are leftovers from
 the earlier three-model run and are **not** produced by the current code under those names -- they
 are rewritten on the next run as `metrics_validation_per_seed.csv` and `sindy_terms_*.csv`:
-`metrics_validation_per_seed.csv`, `sindy_terms.csv`, and `figs/fig5_training_and_mse.png`,
-`figs/fig6_forecasts_strata_sindy.png`, `figs/fig7_retained_terms.png`. `results/summary_stats.txt`
+`metrics_validation_per_seed.csv` and `sindy_terms.csv` (in `results/`), and
+`figs/fig5_training_and_mse.png`, `figs/fig6_forecasts_strata_sindy.png`. `results/summary_stats.txt`
 is data-only (return moments, splits, calm/stress correlations) and is unaffected by the model set.
-The report's figures are `figs/fig1...fig4`, `figs/fig_arch_shared.png` and `analysis_extras/`.
+The report itself uses `figs/model_architecture_clean.png`, `figs/report_fig_acf.png`,
+`figs/report_fig_amplitude.png` and `figs/report_fig_vol.png`; `figs/fig1...fig4` and
+`figs/fig_arch_shared.png` support this README, and `analysis_extras/` holds the extra
+diagnostics (paired bootstrap, dynamics-off, sparsity curve).
