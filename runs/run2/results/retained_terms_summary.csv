@@ -1,0 +1,4 @@
+model,basis,n_terms,n_entries,n_active,n_zero,density,lambda_s,seed
+GRU+SINDy,poly,15,60,58,0,0.967,0.01,2
+GRU+Fourier,fourier,25,100,97,0,0.97,0.01,0
+Transformer+SINDy,poly,15,60,59,0,0.983,0.1,1
